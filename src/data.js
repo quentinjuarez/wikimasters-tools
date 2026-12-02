@@ -9,10 +9,13 @@
     ["features", "Fonctionnalités"],
   ];
 
+  const SETTING_KEYS = ["prefs", "sale", "filters", "rate-setting"];
+
   const sections = {};
   let item = null;
   let page = null;
   let scheduled = false;
+  let refreshExport = () => {};
 
   const navigation = () => document.querySelector("nav");
 
@@ -50,6 +53,56 @@
     }
     wrap.append(svg);
     return wrap;
+  }
+
+  async function collectSettings() {
+    const settings = {};
+    for (const key of SETTING_KEYS) {
+      const value = await wmt.store.get(key);
+      if (value !== undefined) settings[key] = value;
+    }
+    return settings;
+  }
+
+  async function exportBackup({ collection, settings }) {
+    await wmt.prices.flush();
+    const { cards, ...meta } = wmt.collection.cache();
+    const built = wmt.backup.build({
+      prices: wmt.prices.all(),
+      collection: collection ? { cards, meta } : null,
+      settings: settings ? await collectSettings() : null,
+      extensionVersion: root.chrome?.runtime?.getManifest?.().version ?? "dev",
+      now: Date.now(),
+    });
+    wmt.data.download(wmt.backup.fileName(built.exportedAt), JSON.stringify(built, null, 2));
+    return built;
+  }
+
+  function download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const link = ui.el("a");
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function buildExport() {
+    const prices = ui.el("p", "wmt-line");
+    const withCollection = ui.toggle("", true);
+    const withSettings = ui.toggle("Inclure les réglages", true);
+    const exportBtn = ui.button("Exporter", "wmt-primary");
+    exportBtn.addEventListener("click", () => exportBackup({ collection: withCollection.box.checked, settings: withSettings.box.checked }));
+    const block = ui.el("div", "wmt-export");
+    block.append(ui.el("h3", "wmt-subtitle", "Exporter"), prices, withCollection.label, withSettings.label, exportBtn);
+    sections.data.append(block);
+    return function refresh() {
+      const count = Object.keys(wmt.prices.all()).length;
+      prices.textContent = `${ui.format(count)} prix en cache`;
+      withCollection.label.lastChild.textContent = `Inclure la collection (${ui.plural(wmt.collection.cache().cards.length, "carte")})`;
+    };
   }
 
   function buildItem(template) {
@@ -96,6 +149,7 @@
     const nav = navigation();
     page.style.left = `${nav ? Math.round(nav.getBoundingClientRect().right) : 0}px`;
     page.hidden = false;
+    refreshExport();
     item?.setAttribute("aria-current", "page");
     document.addEventListener("keydown", onKey);
   }
@@ -109,11 +163,12 @@
 
   function mount() {
     page = buildPage();
+    refreshExport = buildExport();
     document.addEventListener("click", onNavClick, true);
     window.addEventListener("popstate", close);
     new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
     sync();
   }
 
-  wmt.data = { mount, open, close, isOpen, sections };
+  wmt.data = { mount, open, close, isOpen, sections, exportBackup, download };
 })(window);
