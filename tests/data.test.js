@@ -397,3 +397,13 @@ test("a file that cannot be read shows a message", async () => {
   input.dispatchEvent(new w.Event("change", { bubbles: true }));
   await until(() => /Lecture du fichier impossible/.test(sectionOf(doc, "data").textContent));
 });
+
+test("the chosen file name is shown in the import card and the amount and duration fields share one height", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  await pickFile(w, doc, backupText());
+  await until(() => /backup\.json/.test(sectionOf(doc, "data").textContent));
+  const settings = sectionOf(doc, "settings");
+  assert.strictEqual(settings.querySelector("input[type=number]").style.height, settings.querySelector("select").style.height);
+  assert.ok(settings.querySelector("select").style.height);
+});

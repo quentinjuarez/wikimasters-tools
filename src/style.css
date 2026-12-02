@@ -264,3 +264,4 @@ body:not(.wmt-hide-sell) .wmt-collection .mt-auto > div[class*="border-t"], .wmt
   color: var(--color-foreground, #f2f4f3);
 }
 .wmt-page [hidden] { display: none !important; }
+.wmt-page .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) { border-bottom-width: 0; }

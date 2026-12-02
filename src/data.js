@@ -159,7 +159,8 @@
     input.setAttribute("aria-label", "Fichier de sauvegarde");
     const chooseBtn = ui.siteButton("Choisir un fichier", "secondary");
     chooseBtn.addEventListener("click", () => input.click());
-    const pick = ui.siteRow("Importer une sauvegarde", "Un fichier JSON exporté par l'extension.", chooseBtn, input);
+    const pickHint = "Un fichier JSON exporté par l'extension.";
+    const pick = ui.siteRow("Importer une sauvegarde", pickHint, chooseBtn, input);
 
     const message = ui.el("p", "text-sm text-[var(--color-foreground)]/60");
     const messageRow = ui.el("div", "px-5 py-4");
@@ -191,6 +192,7 @@
       sequence += 1;
       const turn = sequence;
       const file = input.files?.[0];
+      pick.sub.textContent = file?.name ?? pickHint;
       if (!file) return;
       if (file.size > MAX_FILE_BYTES) {
         say("Ce fichier est trop volumineux (5 Mo maximum).");

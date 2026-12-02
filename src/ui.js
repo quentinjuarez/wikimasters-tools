@@ -87,6 +87,7 @@
   function siteInput(tag = "input", width = "7rem") {
     const node = el(tag, SITE_INPUT);
     node.style.width = width;
+    node.style.height = "2.75rem";
     return node;
   }
 
