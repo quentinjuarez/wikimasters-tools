@@ -76,13 +76,13 @@ function createPage(requests, { html = CARDS, pathname = "/marketplace", post, s
       const custom = get(u.pathname, ok);
       if (custom) return custom;
     }
-    if (u.pathname.endsWith("/sales")) {
+    if (u.pathname.endsWith("/price-history")) {
       const id = u.pathname.split("/")[4];
       if (sales) {
         const custom = sales(id, ok);
         if (custom) return custom;
       }
-      return ok({ recent: id === "c1" ? [{ rarity: "R", final_price: 1200 }] : [{ rarity: "C", final_price: 7 }] });
+      return ok({ by_rarity: id === "c1" ? { R: { weekly: [{ avg: 1200, count: 1 }] } } : { C: { weekly: [{ avg: 7, count: 1 }] } } });
     }
     if (u.pathname === "/api/my-collection") {
       const entry = (n, rarity) => ({ id: `o${n}`, card_id: `c${n}`, starred: false, tags: [], card: { wikipedia_title: `Carte ${n}`, rarity } });

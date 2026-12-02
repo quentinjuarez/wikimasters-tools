@@ -19,7 +19,7 @@ test("badges show up on cards from the hooked payload and survive a reload witho
   await sleep(50);
   page1.hook("/api/marketplace", listing);
   await until(() => page1.text(".wmt-badge").join("|") === "1 200 W|7 W");
-  assert.deepStrictEqual(first.filter((r) => r.endsWith("scope=summary")).length, 2);
+  assert.deepStrictEqual(first.filter((r) => r.endsWith("/price-history")).length, 2);
   await sleep(1700);
 
   const second = [];
@@ -27,7 +27,7 @@ test("badges show up on cards from the hooked payload and survive a reload witho
   await sleep(50);
   page2.hook("/api/marketplace", listing);
   await until(() => page2.text(".wmt-badge").join("|") === "1 200 W|7 W");
-  assert.deepStrictEqual(second.filter((r) => r.includes("/sales")), []);
+  assert.deepStrictEqual(second.filter((r) => r.includes("/price-history")), []);
   await until(() => /2 prix en cache/.test(page2.text(".wmt-bar").join("")));
 });
 
@@ -81,7 +81,7 @@ test("an auction page computes the price of an uncached card by itself, even whe
   page.hook(`/api/marketplace/${AUCTION_ID}`, { auction: { id: AUCTION_ID, card_id: "c1", snapshot_rarity: "R", card: { id: "c1", wikipedia_title: "Élysée", rarity: "R" } } });
   await until(() => doc.querySelector(".wmt-badge")?.dataset.state === "ready");
   assert.strictEqual(doc.querySelector(".wmt-badge").textContent.replace(/\s/g, " "), "1 200 W");
-  assert.strictEqual(requests.filter((r) => r.includes("/sales")).length, 1);
+  assert.strictEqual(requests.filter((r) => r.includes("/price-history")).length, 1);
   assert.strictEqual(doc.querySelector(".wmt-strip"), null);
   await page.w.WMT.prices.flush();
 

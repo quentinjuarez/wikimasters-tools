@@ -258,17 +258,21 @@
   }
 
   function parseSummary(json) {
-    if (!Array.isArray(json?.recent)) return null;
-    const sums = {};
-    for (const sale of json.recent) {
-      const price = Number(sale?.final_price);
-      if (!RARITIES.includes(sale?.rarity) || sale?.final_price == null || !Number.isFinite(price) || price < 0) continue;
-      const sum = (sums[sale.rarity] ??= { total: 0, count: 0 });
-      sum.total += price;
-      sum.count += 1;
-    }
+    const byRarity = json?.by_rarity;
+    if (!byRarity || typeof byRarity !== "object" || Array.isArray(byRarity)) return null;
     const averages = {};
-    for (const rarity of RARITIES) if (sums[rarity]) averages[rarity] = sums[rarity].total / sums[rarity].count;
+    for (const rarity of RARITIES) {
+      let total = 0;
+      let count = 0;
+      for (const week of Array.isArray(byRarity[rarity]?.weekly) ? byRarity[rarity].weekly : []) {
+        const avg = Number(week?.avg);
+        const n = Number(week?.count);
+        if (week?.avg == null || !Number.isFinite(avg) || avg < 0 || !Number.isFinite(n) || n <= 0) continue;
+        total += avg * n;
+        count += n;
+      }
+      if (count) averages[rarity] = total / count;
+    }
     return averages;
   }
 

@@ -277,7 +277,7 @@
 
   function summarySource(api, logic, onResponse) {
     return async (id) => {
-      const json = await api.fetchRetry(`/api/marketplace/cards/${encodeURIComponent(id)}/sales?scope=summary`, { onResponse });
+      const json = await api.fetchRetry(`/api/marketplace/cards/${encodeURIComponent(id)}/price-history`, { onResponse });
       const averages = logic.parseSummary(json);
       if (!averages) throw new Error("Résumé des ventes invalide");
       return averages;

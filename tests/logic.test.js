@@ -101,11 +101,12 @@ test("tag options keep ids and counts and ignore nameless entries", () => {
   assert.deepStrictEqual(L.mapTagOptions([{ id: 1, name: " A ", cardCount: "4" }, { id: 2 }, { name: "x" }]), [{ id: "1", name: "A", cardCount: 4 }]);
 });
 
-test("summary parsing averages the recent sales per rarity and ignores invalid ones", () => {
-  const sale = (rarity, final_price) => ({ id: "x", rarity, final_price, settled_at: "2026-11-27T17:14:44+00:00" });
-  assert.deepStrictEqual(L.parseSummary({ recent: [sale("SR", 2), sale("SR", 1), sale("SR", 20), sale("R", "12"), sale("C", null), sale("X", 1), sale("L", -1)] }), { SR: 23 / 3, R: 12 });
-  assert.deepStrictEqual(L.parseSummary({ recent: [] }), {});
-  assert.strictEqual(L.parseSummary({ summary: {} }), null);
+test("price history parsing weights the weekly averages by sales count, per rarity", () => {
+  const week = (avg, count) => ({ start: "2026-11-02", avg, min: avg, max: avg, count });
+  const json = { by_rarity: { PC: { weekly: [week(5, 1), week(20, 1), week(7, 2), week(5, 2), week(10, 2)] }, R: { weekly: [week("12", 1), week(null, 3), week(4, 0)] }, X: { weekly: [week(1, 1)] }, SR: { weekly: [] }, C: {} } };
+  assert.deepStrictEqual(L.parseSummary(json), { R: 12, PC: 69 / 8 });
+  assert.deepStrictEqual(L.parseSummary({ by_rarity: {} }), {});
+  assert.strictEqual(L.parseSummary({ recent: [] }), null);
   assert.strictEqual(L.parseSummary(null), null);
 });
 

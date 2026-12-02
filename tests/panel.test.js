@@ -19,7 +19,7 @@ test("the estimation panel does collection and prices in one action, with a shar
   run().click();
   await until(() => /3 prix calculés/.test(doc.querySelector(".wmt-panel").textContent), 15000);
   assert.strictEqual(requests.filter((r) => r.startsWith("/api/my-collection")).length, 1);
-  assert.strictEqual(requests.filter((r) => r.includes("/sales")).length, 3);
+  assert.strictEqual(requests.filter((r) => r.includes("/price-history")).length, 3);
   await until(() => doc.querySelector(".wmt-queue").hidden);
   assert.match(doc.querySelector(".wmt-hero-value").textContent.replace(/\s/g, " "), /^\d[\d ]* W$/);
 });
@@ -48,7 +48,7 @@ test("the panel shows the estimated value of the selection from the cache withou
   await until(() => /8 200 W/.test(doc.querySelector(".wmt-hero-value").textContent.replace(/\s/g, " ")));
   assert.match(doc.querySelector(".wmt-hero-sub").textContent, /45 cartes sélectionnées, dont 5 sans prix/);
   assert.strictEqual(doc.querySelectorAll(".wmt-spread-part").length, 1);
-  assert.strictEqual(requests.filter((r) => r.includes("/sales")).length, 0);
+  assert.strictEqual(requests.filter((r) => r.includes("/price-history")).length, 0);
 });
 
 test("the panel leads with the estimate, hides the queue when idle and keeps the speed slider in the settings", async () => {
@@ -95,7 +95,7 @@ test("the panel offers to skip the site's pause, and a manual Calculer click is 
   await sleep(100);
   const doc = page.w.document;
   page.hook("/api/marketplace", listing);
-  await until(() => requests.some((r) => r.includes("/sales")));
+  await until(() => requests.some((r) => r.includes("/price-history")));
   doc.querySelector(".wmt-bar").click();
   const resume = () => [...doc.querySelectorAll(".wmt-panel .wmt-btn")].find((b) => b.textContent === "Reprendre");
   await until(() => resume() && !resume().hidden);

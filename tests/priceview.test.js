@@ -84,7 +84,7 @@ test("the sort menu gets a Prix option that lists the cache by decreasing price 
   await until(() => doc.querySelector(".wmt-pv-results").hidden);
   assert.strictEqual(doc.querySelector(".scroll-mt-4").classList.contains("wmt-site-hidden"), false);
   assert.strictEqual(sortTrigger(doc).textContent, "Nom");
-  assert.strictEqual(requests.filter((r) => r.includes("/sales")).length, 0);
+  assert.strictEqual(requests.filter((r) => r.includes("/price-history")).length, 0);
 });
 
 test("price view tile: anti-bot refusal finds the site card by search, opens the modal, then restores the search", async () => {
@@ -180,7 +180,7 @@ test("cards without a price come last with a Calculer button that adds them to t
   const tile = [...doc.querySelectorAll(".wmt-tile")].find((node) => node.textContent.includes("Carte 60"));
   assert.ok(tile);
   tile.querySelector(".wmt-btn").click();
-  await until(() => requests.some((r) => r.includes("/k60") || r.includes("/sales")));
+  await until(() => requests.some((r) => r.includes("/k60") || r.includes("/price-history")));
 });
 
 test("selling from a price view tile lists the card and removes it from the cache", async () => {
