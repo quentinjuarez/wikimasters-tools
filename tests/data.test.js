@@ -1,7 +1,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const { IDBFactory } = require("fake-indexeddb");
-const { CARDS, SIDEBAR, closeAll, createPage, seed, sleep, until } = require("./helpers.js");
+const { CARDS, SIDEBAR, NAV_ACTIVE, NAV_INACTIVE, closeAll, createPage, seed, sleep, until } = require("./helpers.js");
 
 after(closeAll);
 
@@ -18,17 +18,18 @@ async function setup() {
   return { ...page, doc };
 }
 
-test("the sidebar gets one item that survives the site re-rendering its navigation", async () => {
+test("the sidebar item is a clone of a real item: same classes, an icon, no dot, and it survives a re-render", async () => {
   const { w, doc } = await setup();
+  const item = doc.querySelector("[data-wmt-nav]");
   assert.strictEqual(doc.querySelectorAll("[data-wmt-nav]").length, 1);
-  assert.match(doc.querySelector("[data-wmt-nav]").textContent, /Prix et données/);
-  assert.strictEqual(doc.querySelector("[data-wmt-nav]").className, doc.querySelector("nav a").className);
+  assert.strictEqual(item.className, NAV_INACTIVE);
+  assert.strictEqual(item.textContent.trim(), "Prix et données");
+  assert.ok(item.querySelector(":scope > span > svg.lucide-database"));
+  assert.strictEqual(item.querySelectorAll("svg path").length, 3);
+  assert.ok(!item.querySelector("div.rounded-full"));
+  assert.ok(!doc.querySelector("nav > div a[data-wmt-nav]"));
 
-  const svg = doc.querySelector("[data-wmt-nav] svg");
-  assert.strictEqual(svg.getAttribute("class"), "lucide");
-  assert.strictEqual(svg.querySelectorAll("path").length, 3);
-
-  doc.querySelector("[data-wmt-nav]").remove();
+  item.remove();
   doc.querySelector("nav").append(doc.createElement("span"));
   await until(() => doc.querySelector("[data-wmt-nav]"));
   doc.querySelector("nav").append(doc.createElement("span"));
@@ -37,26 +38,52 @@ test("the sidebar gets one item that survives the site re-rendering its navigati
   assert.ok(w.WMT.data);
 });
 
-test("clicking the item opens the page without navigating, and it shows the three sections", async () => {
+test("opening swaps the active state with the site's item, closing gives it back", async () => {
   const { w, doc } = await setup();
   const item = doc.querySelector("[data-wmt-nav]");
+  const collection = doc.getElementById("nav-collection");
   assert.strictEqual(w.WMT.data.isOpen(), false);
   const event = click(w, item);
   assert.strictEqual(event.defaultPrevented, true);
   assert.strictEqual(w.WMT.data.isOpen(), true);
   assert.strictEqual(item.getAttribute("aria-current"), "page");
-  const page = doc.querySelector(".wmt-page");
-  assert.ok(page && !page.hidden);
-  assert.deepStrictEqual([...page.querySelectorAll("section[data-section] > h2")].map((h) => h.textContent), ["Données", "Réglages", "Fonctionnalités"]);
-  assert.deepStrictEqual(Object.keys(w.WMT.data.sections), ["data", "settings", "features"]);
+  assert.strictEqual(item.className, NAV_ACTIVE);
+  assert.ok(item.querySelector(":scope > div.rounded-full"));
+  assert.strictEqual(collection.className, NAV_INACTIVE);
+  assert.ok(collection.querySelector(":scope > div.rounded-full").style.display === "none");
+
+  click(w, item);
+  assert.strictEqual(w.WMT.data.isOpen(), false);
+  assert.strictEqual(item.className, NAV_INACTIVE);
+  assert.ok(!item.querySelector("div.rounded-full"));
+  assert.strictEqual(collection.className, NAV_ACTIVE);
+  assert.strictEqual(collection.querySelector(":scope > div.rounded-full").style.display, "");
 });
 
-test("another sidebar link, Escape and the close button each close the page", async () => {
+test("the page reuses the site's settings layout: header, two-column sections, cards and rows", async () => {
+  const { w, doc } = await setup();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const page = doc.querySelector(".wmt-page");
+  assert.ok(page && !page.hidden);
+  assert.match(page.querySelector("header h1").className, /text-2xl md:text-3xl font-bold/);
+  assert.strictEqual(page.querySelector("header h1").textContent, "Prix et données");
+  assert.deepStrictEqual([...page.querySelectorAll("section[data-section] h2")].map((h) => h.textContent), ["Données", "Réglages", "Fonctionnalités"]);
+  for (const section of page.querySelectorAll("section[data-section]")) {
+    assert.match(section.className, /grid gap-4 py-8 first:pt-0 last:pb-0/);
+    assert.match(section.querySelector("h2").className, /text-base font-semibold/);
+    assert.ok(section.querySelector(".card-frame"));
+  }
+  assert.deepStrictEqual(Object.keys(w.WMT.data.sections), ["data", "settings", "features"]);
+  assert.ok(page.querySelector("button.bg-\\[var\\(--color-accent\\)\\]"));
+  assert.ok(!page.querySelector(".wmt-btn, .wmt-card, .wmt-switch"));
+});
+
+test("another sidebar link and Escape close the page", async () => {
   const { w, doc } = await setup();
   const open = () => click(w, doc.querySelector("[data-wmt-nav]"));
 
   open();
-  const other = doc.querySelector("nav a:not([data-wmt-nav])");
+  const other = doc.getElementById("nav-pulls");
   other.addEventListener("click", (event) => event.preventDefault());
   click(w, other);
   assert.strictEqual(w.WMT.data.isOpen(), false);
@@ -64,10 +91,6 @@ test("another sidebar link, Escape and the close button each close the page", as
 
   open();
   doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  assert.strictEqual(w.WMT.data.isOpen(), false);
-
-  open();
-  doc.querySelector(".wmt-page .wmt-close").click();
   assert.strictEqual(w.WMT.data.isOpen(), false);
   assert.ok(doc.querySelector(".wmt-page").hidden);
 });
@@ -110,22 +133,23 @@ test("export with an empty cache still produces a valid file with no price", asy
   const files = [];
   w.WMT.data.download = (name, text) => files.push(JSON.parse(text));
   click(w, doc.querySelector("[data-wmt-nav]"));
-  assert.match(doc.querySelector('[data-section="data"]').textContent, /0 prix en cache/);
+  assert.match(doc.querySelector('[data-section="data"]').textContent, /0 prix/);
   const built = await w.WMT.data.exportBackup({ collection: false, settings: false });
   assert.strictEqual(built.prices.length, 0);
   assert.strictEqual(files.length, 1);
 });
 
-test("the export block shows the counts and honours its checkboxes", async () => {
+test("the export block shows the counts and honours its switches", async () => {
   const { w, doc, files } = await seeded();
   click(w, doc.querySelector("[data-wmt-nav]"));
   const section = doc.querySelector('[data-section="data"]');
-  assert.match(section.textContent, /2 prix en cache/);
-  assert.match(section.textContent, /collection \(2 cartes\)/i);
+  assert.match(section.textContent, /2 prix/);
+  assert.match(section.textContent, /2 cartes/);
   const exportBtn = [...section.querySelectorAll("button")].find((b) => b.textContent === "Exporter");
-  const boxes = [...section.querySelectorAll(".wmt-export input[type=checkbox]")];
-  assert.deepStrictEqual(boxes.map((b) => b.checked), [true, true]);
-  boxes[1].checked = false;
+  const boxes = [...section.querySelectorAll(".wmt-export button[role=switch]")];
+  assert.deepStrictEqual(boxes.map((b) => b.getAttribute("aria-checked")), ["true", "true"]);
+  boxes[1].click();
+  assert.strictEqual(boxes[1].getAttribute("aria-checked"), "false");
   exportBtn.click();
   await until(() => files.length === 1);
   assert.ok(files[0].backup.collection);
@@ -229,16 +253,18 @@ test("a backup without prices imports its settings and reloads", async () => {
 const sectionOf = (doc, key) => doc.querySelector(`[data-section="${key}"]`);
 const buttonOf = (section, label) => [...section.querySelectorAll("button")].find((b) => b.textContent === label);
 
-test("the settings section reads and writes the existing settings", async () => {
+const switchOf = (section, label) => [...section.querySelectorAll("button[role=switch]")].find((b) => b.closest("div.px-5").textContent.includes(label));
+
+test("the settings section reads and writes the existing settings through the site's switches", async () => {
   const { w, doc } = await seeded();
   click(w, doc.querySelector("[data-wmt-nav]"));
   const section = sectionOf(doc, "settings");
-  const boxes = [...section.querySelectorAll("input[type=checkbox]")];
-  assert.deepStrictEqual(boxes.slice(0, 3).map((b) => b.checked), [false, true, false]);
-  boxes[0].checked = true;
-  boxes[0].dispatchEvent(new w.Event("change", { bubbles: true }));
+  const checked = (label) => switchOf(section, label).getAttribute("aria-checked");
+  assert.deepStrictEqual([checked("du marché"), checked("collection globale"), checked("Mémoriser")], ["false", "true", "false"]);
+  switchOf(section, "du marché").click();
   assert.strictEqual(w.WMT.prefs.get("autoMarket"), true);
   assert.strictEqual((await w.WMT.store.get("prefs")).autoMarket, true);
+  assert.strictEqual(checked("du marché"), "true");
 
   const amount = section.querySelector("input[type=number]");
   assert.strictEqual(amount.value, "25");
@@ -246,6 +272,8 @@ test("the settings section reads and writes the existing settings", async () => 
   amount.dispatchEvent(new w.Event("input", { bubbles: true }));
   assert.strictEqual(w.WMT.sale.get().amount, 40);
   assert.ok(section.querySelector("select").options.length > 1);
+  switchOf(section, "Boutons de vente").click();
+  assert.strictEqual(w.WMT.sale.get().visible, false);
 });
 
 test("clearing the price cache asks for a confirmation that states the count, then keeps the rest", async () => {
@@ -263,7 +291,7 @@ test("clearing the price cache asks for a confirmation that states the count, th
   assert.strictEqual((await w.WMT.store.loadAll("prices")).length, 0);
   assert.strictEqual((await w.WMT.store.loadAll("cards")).length, 2);
   assert.strictEqual((await w.WMT.store.get("prefs")).autoGlobal, true);
-  assert.match(sectionOf(doc, "data").textContent, /0 prix en cache/);
+  assert.match(sectionOf(doc, "data").textContent, /0 prix/);
 });
 
 test("the settings section opens the estimate panel for the request pace", async () => {

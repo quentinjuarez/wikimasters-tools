@@ -8,8 +8,8 @@ after(closeAll);
 test("the estimation panel does collection and prices in one action, with a shared queue", async () => {
   const requests = [];
   const page = createPage(requests);
-  await sleep(50);
   const doc = page.w.document;
+  await until(() => doc.querySelector(".wmt-bar"));
   doc.querySelector(".wmt-bar").click();
   await until(() => requests.includes("/api/my-collection?sort=rarity&page=0&stats=1"));
   const run = () => [...doc.querySelectorAll(".wmt-panel .wmt-btn")].find((b) => /estimer ma sélection/i.test(b.textContent));

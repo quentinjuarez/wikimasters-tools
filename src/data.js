@@ -3,12 +3,12 @@
   const { ui } = wmt;
   const LABEL = "Prix et données";
   const ICON_PATHS = ["M3 5a9 3 0 0 1 18 0a9 3 0 0 1-18 0", "M3 5v14a9 3 0 0 0 18 0V5", "M3 12a9 3 0 0 0 18 0"];
+  const ACTIVE_FALLBACK = "bg-[var(--color-accent)]/10 text-[var(--color-accent)]";
   const SECTIONS = [
-    ["data", "Données"],
-    ["settings", "Réglages"],
-    ["features", "Fonctionnalités"],
+    ["data", "Données", "Sauvegarder les prix en cache dans un fichier, et les recharger."],
+    ["settings", "Réglages", "Le comportement de l'extension sur le site."],
+    ["features", "Fonctionnalités", "Ce que l'extension ajoute à WikiMasters."],
   ];
-
   const FEATURES = [
     ["Prix moyen sur chaque carte", "Collection, marché, enchères, paquets et échanges. Un prix calculé est gardé et ne se met à jour que sur un clic."],
     ["Estimation de la collection", "Valeur totale, répartition par rareté, filtres et progression avec temps restant."],
@@ -20,51 +20,20 @@
     ["Prix et données", "Cette page : export et import des prix en cache, réglages."],
   ];
   const SETTING_KEYS = ["prefs", "sale", "filters", "rate-setting"];
+  const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
   const sections = {};
   let item = null;
   let page = null;
   let scheduled = false;
+  let inactiveClass = "";
+  let held = null;
   let refreshExport = () => {};
   let refreshSettings = () => {};
 
   const navigation = () => document.querySelector("nav");
-
-  function buildPage() {
-    const node = ui.el("section", "wmt-page");
-    node.hidden = true;
-    node.dataset.wmtPage = "";
-    const closeBtn = ui.button("×", "wmt-close");
-    closeBtn.setAttribute("aria-label", "Fermer");
-    closeBtn.addEventListener("click", close);
-    const head = ui.el("div", "wmt-head");
-    head.append(ui.el("h1", "", LABEL), closeBtn);
-    node.append(head);
-    for (const [key, title] of SECTIONS) {
-      const section = ui.el("section", "card-frame wmt-card wmt-block");
-      section.dataset.section = key;
-      section.append(ui.el("h2", "wmt-title", title));
-      sections[key] = section;
-      node.append(section);
-    }
-    document.body.appendChild(node);
-    return node;
-  }
-
-  function buildIcon(template) {
-    const wrap = ui.el("span");
-    const source = template.querySelector("svg");
-    const path = source?.querySelector("path");
-    if (!source || !path) return wrap;
-    const svg = source.cloneNode(false);
-    for (const d of ICON_PATHS) {
-      const copy = path.cloneNode(false);
-      copy.setAttribute("d", d);
-      svg.append(copy);
-    }
-    wrap.append(svg);
-    return wrap;
-  }
+  const dotOf = (link) => link.querySelector(":scope > div.rounded-full");
+  const siteLinks = (nav) => [...nav.querySelectorAll("a[href]:not([data-wmt-nav])")];
 
   async function collectSettings() {
     const settings = {};
@@ -100,22 +69,6 @@
     URL.revokeObjectURL(url);
   }
 
-  function buildExport() {
-    const prices = ui.el("p", "wmt-line");
-    const withCollection = ui.toggle("", true);
-    const withSettings = ui.toggle("Inclure les réglages", true);
-    const exportBtn = ui.button("Exporter", "wmt-primary");
-    exportBtn.addEventListener("click", () => exportBackup({ collection: withCollection.box.checked, settings: withSettings.box.checked }));
-    const block = ui.el("div", "wmt-export");
-    block.append(ui.el("h3", "wmt-subtitle", "Exporter"), prices, withCollection.label, withSettings.label, exportBtn);
-    sections.data.append(block);
-    return function refresh() {
-      const count = Object.keys(wmt.prices.all()).length;
-      prices.textContent = `${ui.format(count)} prix en cache`;
-      withCollection.label.lastChild.textContent = `Inclure la collection (${ui.plural(wmt.collection.cache().cards.length, "carte")})`;
-    };
-  }
-
   function readBackup(text) {
     const parsed = wmt.backup.parse(text);
     if (!parsed.ok) return parsed;
@@ -140,8 +93,6 @@
     return { ok: true, plan: read.plan };
   }
 
-  const MAX_FILE_BYTES = 5 * 1024 * 1024;
-
   const readFile = (file) =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -150,100 +101,165 @@
       reader.readAsText(file);
     });
 
+  function buildSection(key, title, description) {
+    const section = ui.el("section", "grid gap-4 py-8 first:pt-0 last:pb-0 animate-fade-in-up xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-12");
+    section.dataset.section = key;
+    const side = ui.el("div", "xl:sticky xl:top-6 xl:self-start");
+    side.append(
+      ui.el("h2", "text-base font-semibold text-[var(--color-foreground)]", title),
+      ui.el("p", "mt-1 text-sm leading-relaxed text-[var(--color-foreground)]/50", description),
+    );
+    const body = ui.el("div", "min-w-0 space-y-4");
+    section.append(side, body);
+    sections[key] = body;
+    return section;
+  }
+
+  function buildPage() {
+    const node = ui.el("div", "wmt-page");
+    node.hidden = true;
+    node.dataset.wmtPage = "";
+    const header = ui.el("header", "mb-8 animate-fade-in-up");
+    header.append(
+      ui.el("h1", "text-2xl md:text-3xl font-bold", LABEL),
+      ui.el("p", "mt-1 text-sm text-[var(--color-foreground)]/50", "Sauvegarde, réglages et fonctions de l'extension."),
+    );
+    const list = ui.el("div", "divide-y divide-[var(--color-border)]");
+    for (const [key, title, description] of SECTIONS) list.append(buildSection(key, title, description));
+    const content = ui.el("div", "mx-auto w-full max-w-2xl px-4 pb-10 pt-4 md:px-6 md:pt-8 xl:max-w-5xl");
+    content.append(header, list);
+    node.append(content);
+    document.body.appendChild(node);
+    return node;
+  }
+
+  function buildExport() {
+    const prices = ui.siteRow("Prix en cache", "");
+    const collection = ui.siteSwitch(true);
+    const collectionRow = ui.siteRow("Collection", "", collection.el);
+    const settings = ui.siteSwitch(true);
+    const settingsRow = ui.siteRow("Réglages", "Préférences, vente et filtres.", settings.el);
+    const exportBtn = ui.siteButton("Exporter", "primary");
+    exportBtn.addEventListener("click", () => exportBackup({ collection: collection.get(), settings: settings.get() }));
+    const footer = ui.el("div", "flex justify-end px-5 py-4");
+    footer.append(exportBtn);
+    const card = ui.siteCard(prices.el, collectionRow.el, settingsRow.el, footer);
+    card.classList.add("wmt-export");
+    sections.data.append(card);
+    return function refresh() {
+      prices.sub.textContent = `${ui.plural(Object.keys(wmt.prices.all()).length, "prix")}, toujours inclus.`;
+      collectionRow.sub.textContent = `${ui.plural(wmt.collection.cache().cards.length, "carte")} de ta collection.`;
+    };
+  }
+
   function buildImport() {
-    const input = ui.el("input");
+    const input = ui.el("input", "hidden");
     input.type = "file";
     input.accept = ".json,application/json";
     input.setAttribute("aria-label", "Fichier de sauvegarde");
-    const message = ui.el("p", "wmt-line");
-    const withCollection = ui.toggle("Remplacer la collection si elle est plus récente", true);
-    const withSettings = ui.toggle("Importer aussi les réglages", false);
-    const importBtn = ui.button("Importer", "wmt-primary");
-    const options = ui.el("div", "wmt-import-options");
+    const chooseBtn = ui.siteButton("Choisir un fichier", "secondary");
+    chooseBtn.addEventListener("click", () => input.click());
+    const pick = ui.siteRow("Importer une sauvegarde", "Un fichier JSON exporté par l'extension.", chooseBtn, input);
+
+    const message = ui.el("p", "text-sm text-[var(--color-foreground)]/60");
+    const messageRow = ui.el("div", "px-5 py-4");
+    messageRow.hidden = true;
+    messageRow.append(message);
+    const say = (text) => {
+      message.textContent = text;
+      messageRow.hidden = !text;
+    };
+
+    const withCollection = ui.siteSwitch(true);
+    const collectionRow = ui.siteRow("Remplacer la collection", "Seulement si celle du fichier est plus récente.", withCollection.el);
+    const withSettings = ui.siteSwitch(false);
+    const settingsRow = ui.siteRow("Importer les réglages", "Écrase tes réglages actuels.", withSettings.el);
+    const importBtn = ui.siteButton("Importer", "primary");
+    const footer = ui.el("div", "flex justify-end px-5 py-4");
+    footer.append(importBtn);
+    const options = ui.el("div", "wmt-import-options divide-y divide-[var(--color-border)]");
     options.hidden = true;
-    options.append(withCollection.label, withSettings.label, importBtn);
+    options.append(collectionRow.el, settingsRow.el, footer);
+
     let read = null;
     let sequence = 0;
 
     input.addEventListener("change", async () => {
       read = null;
       options.hidden = true;
+      say("");
       sequence += 1;
       const turn = sequence;
       const file = input.files?.[0];
       if (!file) return;
       if (file.size > MAX_FILE_BYTES) {
-        message.textContent = "Ce fichier est trop volumineux (5 Mo maximum).";
+        say("Ce fichier est trop volumineux (5 Mo maximum).");
         return;
       }
       let text;
       try {
         text = await wmt.data.readFile(file);
       } catch {
-        if (turn === sequence) message.textContent = "Lecture du fichier impossible.";
+        if (turn === sequence) say("Lecture du fichier impossible.");
         return;
       }
       if (turn !== sequence) return;
       read = readBackup(text);
       if (!read.ok) {
-        message.textContent = read.error;
+        say(read.error);
         read = null;
         return;
       }
       const { plan, backup } = read;
-      message.textContent = `${ui.format(backup.prices.length)} prix dans le fichier : ${plan.added} nouveaux, ${plan.updated} plus récents, ${plan.stale} ignorés car plus anciens, ${plan.invalid} invalides.`;
-      withCollection.label.hidden = !backup.collection;
-      withSettings.label.hidden = !backup.settings;
+      say(`${ui.format(backup.prices.length)} prix dans le fichier : ${plan.added} nouveaux, ${plan.updated} plus récents, ${plan.stale} ignorés car plus anciens, ${plan.invalid} invalides.`);
+      collectionRow.el.hidden = !backup.collection;
+      settingsRow.el.hidden = !backup.settings;
       options.hidden = false;
     });
 
     importBtn.addEventListener("click", async () => {
       if (!read) return;
       importBtn.disabled = true;
-      message.textContent = "Import en cours, la page va se recharger.";
+      say("Import en cours, la page va se recharger.");
       try {
-        await applyBackup(read, { collection: withCollection.box.checked, settings: withSettings.box.checked });
+        await applyBackup(read, { collection: withCollection.get(), settings: withSettings.get() });
       } catch (error) {
-        message.textContent = `Échec de l'import : ${error.message}`;
+        say(`Échec de l'import : ${error.message}`);
         importBtn.disabled = false;
         return;
       }
       wmt.data.reload();
     });
 
-    const block = ui.el("div", "wmt-import");
-    block.append(ui.el("h3", "wmt-subtitle", "Importer"), input, message, options);
-    sections.data.append(block);
+    sections.data.append(ui.siteCard(pick.el, messageRow, options));
   }
 
   function buildSettings() {
-    const section = sections.settings;
-    const prefToggles = [
-      ["autoMarket", "Calcul automatique des prix du marché", true],
-      ["autoGlobal", "Calcul automatique des prix de la collection globale", true],
-      ["rememberFilters", "Mémoriser mes filtres", false],
-    ].map(([key, label, refresh]) => {
-      const toggle = ui.toggle(label, wmt.prefs.get(key));
-      toggle.box.addEventListener("change", () => {
-        wmt.prefs.set(key, toggle.box.checked);
+    const prefRows = [
+      ["autoMarket", "Prix automatiques du marché", "Désactivé, chaque carte a un bouton Calculer.", true],
+      ["autoGlobal", "Prix automatiques de la collection globale", "Désactivé par défaut, la liste est longue.", true],
+      ["rememberFilters", "Mémoriser mes filtres", "Retrouve les filtres de la collection à chaque visite.", false],
+    ].map(([key, title, description, refresh]) => {
+      const toggle = ui.siteSwitch(wmt.prefs.get(key), (value) => {
+        wmt.prefs.set(key, value);
         if (refresh) wmt.badges.refreshAll();
       });
-      return { key, toggle };
+      return { key, toggle, row: ui.siteRow(title, description, toggle.el) };
     });
 
-    const amount = ui.el("input", "wmt-input wmt-amount");
+    const visible = ui.siteSwitch(true, (value) => wmt.sale.update({ visible: value }));
+    const amount = ui.siteInput("input", "6rem");
     amount.type = "number";
     amount.min = "1";
     amount.step = "1";
     amount.setAttribute("aria-label", "Mise de départ");
-    const duration = ui.el("select", "wmt-input wmt-duration");
+    const duration = ui.siteInput("select", "9rem");
     duration.setAttribute("aria-label", "Durée");
     for (const [minutes, text] of wmt.logic.SALE_DURATIONS) {
       const option = ui.el("option", "", text);
       option.value = String(minutes);
       duration.append(option);
     }
-    const visible = ui.toggle("Boutons de vente", true);
     amount.addEventListener("input", () => {
       const value = Number(amount.value);
       const valid = Number.isInteger(value) && value >= 1;
@@ -251,22 +267,26 @@
       if (valid) wmt.sale.update({ amount: value });
     });
     duration.addEventListener("change", () => wmt.sale.update({ duration: Number(duration.value) }));
-    visible.box.addEventListener("change", () => wmt.sale.update({ visible: visible.box.checked }));
-    const saleRow = ui.el("div", "wmt-row");
-    saleRow.append(ui.el("span", "wmt-muted", "Vente"), amount, ui.el("span", "", "W"), duration);
 
-    const paceBtn = ui.button("Ouvrir le panneau d'estimation");
+    const paceBtn = ui.siteButton("Ouvrir le panneau d'estimation", "secondary");
     paceBtn.addEventListener("click", () => wmt.estimate.toggle());
-    const paceRow = ui.el("div", "wmt-row");
-    paceRow.append(ui.el("span", "wmt-line", "Rythme des requêtes"), paceBtn);
 
-    const clearBtn = ui.button("Vider le cache des prix");
-    const confirmText = ui.el("span", "wmt-line");
-    const confirmBtn = ui.button("Confirmer", "wmt-primary");
-    const cancelBtn = ui.button("Annuler");
-    const confirmRow = ui.el("div", "wmt-row");
+    const settingsCard = ui.siteCard(
+      ...prefRows.map(({ row }) => row.el),
+      ui.siteRow("Boutons de vente", "Affiche un bouton Vendre sur chaque carte.", visible.el).el,
+      ui.siteRow("Mise en vente", "Mise de départ en W et durée.", amount, duration).el,
+      ui.siteRow("Rythme des requêtes", "Se règle dans le panneau d'estimation.", paceBtn).el,
+    );
+
+    const clearBtn = ui.siteButton("Vider le cache des prix", "danger");
+    const confirmText = ui.el("p", "text-sm text-[var(--color-foreground)]");
+    const confirmBtn = ui.siteButton("Confirmer", "danger");
+    const cancelBtn = ui.siteButton("Annuler", "secondary");
+    const confirmRow = ui.el("div", "flex gap-4 px-5 py-4 items-center justify-between");
     confirmRow.hidden = true;
-    confirmRow.append(confirmText, confirmBtn, cancelBtn);
+    const confirmActions = ui.el("div", "flex shrink-0 items-center gap-2");
+    confirmActions.append(cancelBtn, confirmBtn);
+    confirmRow.append(confirmText, confirmActions);
     clearBtn.addEventListener("click", () => {
       confirmText.textContent = `Supprimer ${ui.plural(Object.keys(wmt.prices.all()).length, "prix")} du cache ? Cette action est irréversible.`;
       confirmRow.hidden = false;
@@ -277,33 +297,48 @@
       confirmRow.hidden = true;
       refreshExport();
     });
+    const dangerCard = ui.siteCard(
+      ui.siteRow("Cache des prix", "Supprime les prix calculés. La collection et les réglages sont gardés.", clearBtn).el,
+      confirmRow,
+    );
 
-    section.append(...prefToggles.map(({ toggle }) => toggle.label), visible.label, saleRow, paceRow, clearBtn, confirmRow);
+    sections.settings.append(settingsCard, dangerCard);
     return function refresh() {
-      for (const { key, toggle } of prefToggles) toggle.box.checked = wmt.prefs.get(key);
+      for (const { key, toggle } of prefRows) toggle.set(wmt.prefs.get(key));
       const sale = wmt.sale.get();
       amount.value = String(sale.amount);
       duration.value = String(sale.duration);
-      visible.box.checked = sale.visible;
+      visible.set(sale.visible);
       confirmRow.hidden = true;
     };
   }
 
   function buildFeatures() {
-    const list = ui.el("ul", "wmt-features");
-    for (const [title, text] of FEATURES) {
-      const item = ui.el("li", "wmt-line");
-      item.append(ui.el("strong", "", title), ` ${text}`);
-      list.append(item);
+    sections.features.append(ui.siteCard(...FEATURES.map(([title, text]) => ui.siteRow(title, text).el)));
+  }
+
+  function buildIcon(link, template) {
+    const svg = link.querySelector("svg");
+    const path = template.querySelector("svg path");
+    if (!svg || !path) return;
+    svg.replaceChildren();
+    for (const d of ICON_PATHS) {
+      const copy = path.cloneNode(false);
+      copy.setAttribute("d", d);
+      svg.append(copy);
     }
-    sections.features.append(list);
+    svg.setAttribute("class", (svg.getAttribute("class") ?? "").replace(/lucide-[\w-]+/, "lucide-database"));
   }
 
   function buildItem(template) {
-    const link = ui.el("a", template.className);
+    const link = template.cloneNode(true);
+    link.removeAttribute("id");
+    dotOf(link)?.remove();
     link.href = "#";
     link.dataset.wmtNav = "";
-    link.append(buildIcon(template), ui.el("span", "", LABEL));
+    buildIcon(link, template);
+    for (const node of [...link.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
+    link.append(LABEL);
     link.addEventListener("click", (event) => {
       event.preventDefault();
       if (isOpen()) close();
@@ -312,15 +347,49 @@
     return link;
   }
 
+  function templateFor(nav) {
+    const links = siteLinks(nav).filter((link) => link.querySelector("svg"));
+    return links.find((link) => !dotOf(link)) ?? links[0] ?? null;
+  }
+
+  function showActive() {
+    const nav = navigation();
+    const current = nav && siteLinks(nav).find(dotOf);
+    if (current) {
+      const dot = dotOf(current);
+      held = { node: current, className: current.className, dot };
+      item.className = current.className;
+      item.append(dot.cloneNode(true));
+      current.className = inactiveClass;
+      dot.style.display = "none";
+    } else {
+      item.className = `${inactiveClass} ${ACTIVE_FALLBACK}`;
+    }
+    item.setAttribute("aria-current", "page");
+  }
+
+  function hideActive() {
+    if (!item) return;
+    item.className = inactiveClass;
+    dotOf(item)?.remove();
+    item.removeAttribute("aria-current");
+    if (held?.node.isConnected) {
+      held.node.className = held.className;
+      held.dot.style.display = "";
+    }
+    held = null;
+  }
+
   function sync() {
     scheduled = false;
     const nav = navigation();
     if (!nav || item?.isConnected) return;
-    const links = [...nav.querySelectorAll("a[href]:not([data-wmt-nav])")];
-    if (!links.length) return;
-    item = buildItem(links[0]);
-    if (isOpen()) item.setAttribute("aria-current", "page");
-    links[links.length - 1].after(item);
+    const template = templateFor(nav);
+    if (!template) return;
+    item = buildItem(template);
+    inactiveClass = item.className;
+    siteLinks(nav).at(-1).after(item);
+    if (isOpen()) showActive();
   }
 
   function scheduleSync() {
@@ -345,14 +414,14 @@
     page.hidden = false;
     refreshExport();
     refreshSettings();
-    item?.setAttribute("aria-current", "page");
+    if (item) showActive();
     document.addEventListener("keydown", onKey);
   }
 
   function close() {
     if (!page) return;
     page.hidden = true;
-    item?.removeAttribute("aria-current");
+    hideActive();
     document.removeEventListener("keydown", onKey);
   }
 

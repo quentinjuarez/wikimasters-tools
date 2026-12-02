@@ -49,10 +49,15 @@ const COLLECTION = `
       </div>
     </div></div></main>`;
 
+const NAV_ICON = '<span class="flex shrink-0 items-center justify-center text-[var(--color-foreground)]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="lucide lucide-puzzle w-5 h-5 md:w-6 md:h-6 shrink-0" aria-hidden="true"><path d="M0 0"></path></svg></span>';
+const NAV_BASE = "flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200";
+const NAV_INACTIVE = `${NAV_BASE} text-[var(--color-foreground)]/60 hover:text-[var(--color-foreground)] hover:bg-[var(--color-surface-light)]`;
+const NAV_ACTIVE = `${NAV_BASE} bg-[var(--color-accent)]/10 text-[var(--color-accent)]`;
 const SIDEBAR = `
-  <nav class="hidden w-64 md:flex flex-col gap-2 p-6">
-    <a href="/pulls" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="lucide"><path d="M0 0"/></svg>Paquets</a>
-    <a href="/collection" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all">Collection</a>
+  <nav class="hidden w-64 shrink-0 flex-col gap-2 p-6 md:flex">
+    <div class="flex items-center justify-between gap-2 mb-8"><a href="/pulls" class="min-w-0">WikiMasters</a></div>
+    <a href="/pulls" id="nav-pulls" class="${NAV_INACTIVE}">${NAV_ICON}Paquets</a>
+    <a href="/collection" id="nav-collection" class="${NAV_ACTIVE}">${NAV_ICON}Collection<div class="ml-auto w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]"></div></a>
   </nav>`;
 
 const pages = [];
@@ -166,4 +171,4 @@ function wireSiteFilters(w) {
 
 const closeAll = () => pages.forEach((page) => page.close());
 
-module.exports = { SIDEBAR, root, manifest, appScripts, CARDS, seed, sleep, until, COLLECTION, pages, createPage, listing, owned, MARKET, FILTER_UI, wireSiteFilters, closeAll };
+module.exports = { SIDEBAR, NAV_INACTIVE, NAV_ACTIVE, root, manifest, appScripts, CARDS, seed, sleep, until, COLLECTION, pages, createPage, listing, owned, MARKET, FILTER_UI, wireSiteFilters, closeAll };
