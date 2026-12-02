@@ -51,5 +51,5 @@ card DOM ──► badges.js ──► prices.js (queue) ──► site API (sal
 ## Known limits
 
 - Selectors depend on the site's current markup. A redesign can break badge placement or the saved-filter restore.
-- The Pro endpoint with full sales history is not used; prices come from the public summary endpoint.
+- The Pro endpoint with full sales history is not used; prices are the per-rarity mean of the `recent` sales returned by the public summary endpoint (the site only returns the latest few).
 - The minimum bid is computed from the displayed bid plus 10 percent, rounded up. If the site refuses a bid, the extension re-reads the auction and uses the minimum from the site's message when there is one.

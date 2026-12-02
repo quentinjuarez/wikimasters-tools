@@ -101,10 +101,11 @@ test("tag options keep ids and counts and ignore nameless entries", () => {
   assert.deepStrictEqual(L.mapTagOptions([{ id: 1, name: " A ", cardCount: "4" }, { id: 2 }, { name: "x" }]), [{ id: "1", name: "A", cardCount: 4 }]);
 });
 
-test("summary parsing keeps valid rarity averages only", () => {
-  assert.deepStrictEqual(L.parseSummary({ summary: { L: { average: 4352 }, R: { average: "12" }, C: { average: null }, X: { average: 1 }, SR: { average: -1 } } }), { L: 4352, R: 12 });
-  assert.deepStrictEqual(L.parseSummary({ summary: {} }), {});
-  assert.strictEqual(L.parseSummary({ summary: [] }), null);
+test("summary parsing averages the recent sales per rarity and ignores invalid ones", () => {
+  const sale = (rarity, final_price) => ({ id: "x", rarity, final_price, settled_at: "2026-11-27T17:14:44+00:00" });
+  assert.deepStrictEqual(L.parseSummary({ recent: [sale("SR", 2), sale("SR", 1), sale("SR", 20), sale("R", "12"), sale("C", null), sale("X", 1), sale("L", -1)] }), { SR: 23 / 3, R: 12 });
+  assert.deepStrictEqual(L.parseSummary({ recent: [] }), {});
+  assert.strictEqual(L.parseSummary({ summary: {} }), null);
   assert.strictEqual(L.parseSummary(null), null);
 });
 

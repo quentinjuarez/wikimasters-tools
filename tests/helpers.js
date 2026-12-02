@@ -82,7 +82,7 @@ function createPage(requests, { html = CARDS, pathname = "/marketplace", post, s
         const custom = sales(id, ok);
         if (custom) return custom;
       }
-      return ok({ summary: id === "c1" ? { R: { average: 1200 } } : { C: { average: 7 } } });
+      return ok({ recent: id === "c1" ? [{ rarity: "R", final_price: 1200 }] : [{ rarity: "C", final_price: 7 }] });
     }
     if (u.pathname === "/api/my-collection") {
       const entry = (n, rarity) => ({ id: `o${n}`, card_id: `c${n}`, starred: false, tags: [], card: { wikipedia_title: `Carte ${n}`, rarity } });

@@ -258,14 +258,17 @@
   }
 
   function parseSummary(json) {
-    const summary = json?.summary;
-    if (!summary || typeof summary !== "object" || Array.isArray(summary)) return null;
-    const averages = {};
-    for (const rarity of RARITIES) {
-      const raw = summary[rarity]?.average;
-      const value = Number(raw);
-      if (raw != null && raw !== "" && Number.isFinite(value) && value >= 0) averages[rarity] = value;
+    if (!Array.isArray(json?.recent)) return null;
+    const sums = {};
+    for (const sale of json.recent) {
+      const price = Number(sale?.final_price);
+      if (!RARITIES.includes(sale?.rarity) || sale?.final_price == null || !Number.isFinite(price) || price < 0) continue;
+      const sum = (sums[sale.rarity] ??= { total: 0, count: 0 });
+      sum.total += price;
+      sum.count += 1;
     }
+    const averages = {};
+    for (const rarity of RARITIES) if (sums[rarity]) averages[rarity] = sums[rarity].total / sums[rarity].count;
     return averages;
   }
 

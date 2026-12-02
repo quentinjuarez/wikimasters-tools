@@ -281,10 +281,10 @@ test("the shared queue lists active then waiting cards, and a failed card can be
 
 test("summary source parses the endpoint, forwards every response and rejects invalid payloads", async () => {
   const seen = [];
-  const good = summarySource({ fetchRetry: async (url, options) => (options.onResponse("r"), { summary: { SR: { average: 12 } } }) }, logic, (r) => seen.push(r));
+  const good = summarySource({ fetchRetry: async (url, options) => (options.onResponse("r"), { recent: [{ rarity: "SR", final_price: 10 }, { rarity: "SR", final_price: 14 }] }) }, logic, (r) => seen.push(r));
   assert.deepStrictEqual(await good("a b"), { SR: 12 });
   assert.deepStrictEqual(seen, ["r"]);
-  const bad = summarySource({ fetchRetry: async () => ({ summary: [] }) }, logic);
+  const bad = summarySource({ fetchRetry: async () => ({ recent: null }) }, logic);
   await assert.rejects(bad("x"));
 });
 
