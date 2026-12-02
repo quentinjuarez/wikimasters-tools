@@ -15,7 +15,11 @@
     await Promise.all([wmt.prices.load(), wmt.sale.load(), wmt.prefs.load(), wmt.filters.load()]);
     wmt.badges.start();
     wmt.bar.mount();
-    wmt.data.mount();
+    try {
+      wmt.data.mount();
+    } catch (error) {
+      console.error(`[wmt] data page: ${error?.message ?? error}`);
+    }
     document.addEventListener("visibilitychange", () => document.hidden && wmt.prices.flush());
     window.addEventListener("pagehide", () => wmt.prices.flush());
 

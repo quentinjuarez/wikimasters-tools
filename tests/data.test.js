@@ -407,3 +407,47 @@ test("the chosen file name is shown in the import card and the amount and durati
   assert.strictEqual(settings.querySelector("input[type=number]").style.height, settings.querySelector("select").style.height);
   assert.ok(settings.querySelector("select").style.height);
 });
+
+test("the page survives the site wiping what the extension added to the body", async () => {
+  const { w, doc } = await setup();
+  doc.querySelector(".wmt-page").remove();
+  assert.strictEqual(doc.querySelector(".wmt-page"), null);
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const page = doc.querySelector(".wmt-page");
+  assert.ok(page && !page.hidden);
+  assert.strictEqual(w.WMT.data.isOpen(), true);
+  assert.ok(page.querySelector("section[data-section] h2"));
+
+  page.remove();
+  await until(() => doc.querySelector(".wmt-page"));
+  assert.strictEqual(w.WMT.data.isOpen(), true);
+});
+
+test("the item still works when the site replaces it with a copy that lost its listeners", async () => {
+  const { w, doc } = await setup();
+  const item = doc.querySelector("[data-wmt-nav]");
+  const copy = item.cloneNode(true);
+  item.replaceWith(copy);
+  const event = click(w, copy.querySelector("svg") ?? copy);
+  assert.strictEqual(event.defaultPrevented, true);
+  assert.strictEqual(w.WMT.data.isOpen(), true);
+  click(w, copy.querySelector("span") ?? copy);
+  assert.strictEqual(w.WMT.data.isOpen(), false);
+});
+
+test("a failing refresh never prevents the page from opening and is reported in the console", async () => {
+  const { w, doc } = await setup();
+  const errors = [];
+  w.console.error = (...args) => errors.push(args.join(" "));
+  w.WMT.sale.get = () => {
+    throw new Error("boom");
+  };
+  w.WMT.collection.cache = () => {
+    throw new Error("cache");
+  };
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  assert.strictEqual(w.WMT.data.isOpen(), true);
+  assert.ok(!doc.querySelector(".wmt-page").hidden);
+  assert.ok(errors.some((line) => /boom/.test(line)));
+  assert.ok(errors.some((line) => /cache/.test(line)));
+});

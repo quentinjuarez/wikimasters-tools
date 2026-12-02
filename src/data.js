@@ -31,6 +31,19 @@
   let refreshExport = () => {};
   let refreshSettings = () => {};
 
+  function guard(label, work, fallback) {
+    try {
+      return work();
+    } catch (error) {
+      console.error(`[wmt] ${label}: ${error?.message ?? error}`);
+      return fallback;
+    }
+  }
+
+  function attachPage() {
+    if (page && !page.isConnected) document.body.append(page);
+  }
+
   const navigation = () => document.querySelector("nav");
   const dotOf = (link) => link.querySelector(":scope > div.rounded-full");
   const siteLinks = (nav) => [...nav.querySelectorAll("a[href]:not([data-wmt-nav])")];
@@ -341,11 +354,6 @@
     buildIcon(link, template);
     for (const node of [...link.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
     link.append(LABEL);
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      if (isOpen()) close();
-      else open();
-    });
     return link;
   }
 
@@ -384,6 +392,7 @@
 
   function sync() {
     scheduled = false;
+    if (isOpen()) attachPage();
     const nav = navigation();
     if (!nav || item?.isConnected) return;
     const template = templateFor(nav);
@@ -391,7 +400,7 @@
     item = buildItem(template);
     inactiveClass = item.className;
     siteLinks(nav).at(-1).after(item);
-    if (isOpen()) showActive();
+    if (isOpen()) guard("active state", showActive);
   }
 
   function scheduleSync() {
@@ -406,36 +415,44 @@
     if (event.key === "Escape") close();
   }
 
-  function onNavClick(event) {
-    if (isOpen() && event.target.closest?.("nav a:not([data-wmt-nav])")) close();
+  function onClick(event) {
+    const target = event.target;
+    if (target?.closest?.("[data-wmt-nav]")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      guard("open or close", () => (isOpen() && page.isConnected ? close() : open()));
+      return;
+    }
+    if (isOpen() && target?.closest?.("nav a")) close();
   }
 
   function open() {
+    attachPage();
     const nav = navigation();
     page.style.left = `${nav ? Math.round(nav.getBoundingClientRect().right) : 0}px`;
     page.hidden = false;
-    refreshExport();
-    refreshSettings();
-    if (item) showActive();
+    guard("export counts", refreshExport);
+    guard("settings", refreshSettings);
+    guard("active state", () => item && showActive());
     document.addEventListener("keydown", onKey);
   }
 
   function close() {
     if (!page) return;
     page.hidden = true;
-    hideActive();
+    guard("active state", hideActive);
     document.removeEventListener("keydown", onKey);
   }
 
   function mount() {
     page = buildPage();
-    refreshExport = buildExport();
-    buildImport();
-    refreshSettings = buildSettings();
-    buildFeatures();
-    document.addEventListener("click", onNavClick, true);
+    refreshExport = guard("export block", buildExport, () => {}) ?? (() => {});
+    guard("import block", buildImport);
+    refreshSettings = guard("settings block", buildSettings, () => {}) ?? (() => {});
+    guard("features block", buildFeatures);
+    document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", close);
-    new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(scheduleSync).observe(document.documentElement, { childList: true, subtree: true });
     sync();
   }
 
