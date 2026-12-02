@@ -36,6 +36,7 @@
         "src/api.js",
         "src/prices.js",
         "src/registry.js",
+        "src/backup.js",
         "src/collection.js",
         "src/ui.js",
         "src/prefs.js",
