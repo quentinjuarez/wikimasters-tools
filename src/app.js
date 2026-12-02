@@ -15,6 +15,7 @@
     await Promise.all([wmt.prices.load(), wmt.sale.load(), wmt.prefs.load(), wmt.filters.load()]);
     wmt.badges.start();
     wmt.bar.mount();
+    wmt.data.mount();
     document.addEventListener("visibilitychange", () => document.hidden && wmt.prices.flush());
     window.addEventListener("pagehide", () => wmt.prices.flush());
 

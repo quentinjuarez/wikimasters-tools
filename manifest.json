@@ -46,6 +46,7 @@
         "src/sale.js",
         "src/bid.js",
         "src/priceview.js",
+        "src/data.js",
         "src/filters.js",
         "src/packs.js",
         "src/app.js"

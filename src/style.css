@@ -252,3 +252,22 @@ body:not(.wmt-hide-sell) .wmt-collection .mt-auto > div[class*="border-t"], .wmt
 }
 .wmt-pager { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.4rem; }
 .wmt-item-rarity { padding: 0.05rem 0.5rem; border-radius: 999px; border: 1px solid var(--wmt-rarity, var(--color-border, #2e3431)); background: color-mix(in srgb, var(--wmt-rarity, transparent) 18%, transparent); font-size: 0.7rem; font-weight: 700; }
+
+.wmt-page {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  padding: 1.5rem;
+  background: var(--color-background, #0c0d0c);
+  color: var(--color-foreground, #f2f4f3);
+  font-size: 0.875rem;
+}
+.wmt-page[hidden] { display: none; }
+.wmt-page .wmt-head h1 { font-family: var(--font-heading, inherit); font-size: 1.5rem; font-weight: 700; }
+[data-wmt-nav][aria-current="page"] { background: color-mix(in srgb, var(--color-accent, #34d399) 16%, transparent); color: var(--color-accent, #34d399); }

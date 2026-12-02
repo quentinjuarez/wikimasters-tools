@@ -49,6 +49,12 @@ const COLLECTION = `
       </div>
     </div></div></main>`;
 
+const SIDEBAR = `
+  <nav class="hidden w-64 md:flex flex-col gap-2 p-6">
+    <a href="/pulls" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="lucide"><path d="M0 0"/></svg>Paquets</a>
+    <a href="/collection" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all">Collection</a>
+  </nav>`;
+
 const pages = [];
 
 function createPage(requests, { html = CARDS, pathname = "/marketplace", post, sales, get, idb = new IDBFactory() } = {}) {
@@ -160,4 +166,4 @@ function wireSiteFilters(w) {
 
 const closeAll = () => pages.forEach((page) => page.close());
 
-module.exports = { root, manifest, appScripts, CARDS, seed, sleep, until, COLLECTION, pages, createPage, listing, owned, MARKET, FILTER_UI, wireSiteFilters, closeAll };
+module.exports = { SIDEBAR, root, manifest, appScripts, CARDS, seed, sleep, until, COLLECTION, pages, createPage, listing, owned, MARKET, FILTER_UI, wireSiteFilters, closeAll };
