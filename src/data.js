@@ -116,29 +116,19 @@
     };
   }
 
-  const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
-
   function readBackup(text) {
     const parsed = wmt.backup.parse(text);
     if (!parsed.ok) return parsed;
     return { ok: true, backup: parsed.backup, plan: wmt.backup.plan(parsed.backup, wmt.prices.all()) };
   }
 
-  async function applyBackup({ backup, plan }, { collection, settings }) {
-    wmt.prices.cancel(() => true);
-    await wmt.prices.flush();
-    await wmt.store.putMany("prices", plan.records);
-    const incoming = backup.collection;
-    const current = wmt.collection.cache();
-    if (collection && Array.isArray(incoming?.cards) && isObject(incoming.meta) && incoming.meta.savedAt > (current.savedAt ?? 0)) {
-      const cards = incoming.cards.filter((card) => typeof card?.cardId === "string");
-      const kept = new Set(cards.map((card) => card.cardId));
-      await wmt.store.putMany("cards", cards);
-      await wmt.store.deleteMany("cards", current.cards.map((card) => card.cardId).filter((id) => !kept.has(id)));
-      await wmt.store.set("collection-meta", incoming.meta);
-    }
-    if (settings && isObject(backup.settings)) {
-      for (const key of SETTING_KEYS) if (isObject(backup.settings[key])) await wmt.store.set(key, backup.settings[key]);
+  async function applyBackup({ backup }, { collection, settings }) {
+    const now = Date.now();
+    await wmt.prices.merge(wmt.backup.plan(backup, wmt.prices.all(), now).records);
+    const incoming = collection ? wmt.backup.sanitizeCollection(backup.collection, now) : null;
+    if (incoming && incoming.meta.savedAt > (wmt.collection.cache().savedAt ?? 0)) await wmt.collection.replace(incoming);
+    if (settings) {
+      for (const [key, value] of Object.entries(wmt.backup.sanitizeSettings(backup.settings))) await wmt.store.set(key, value);
     }
   }
 
@@ -149,6 +139,8 @@
     wmt.data.reload();
     return { ok: true, plan: read.plan };
   }
+
+  const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
   const readFile = (file) =>
     new Promise((resolve, reject) => {
@@ -171,13 +163,28 @@
     options.hidden = true;
     options.append(withCollection.label, withSettings.label, importBtn);
     let read = null;
+    let sequence = 0;
 
     input.addEventListener("change", async () => {
       read = null;
       options.hidden = true;
+      sequence += 1;
+      const turn = sequence;
       const file = input.files?.[0];
       if (!file) return;
-      read = readBackup(await readFile(file));
+      if (file.size > MAX_FILE_BYTES) {
+        message.textContent = "Ce fichier est trop volumineux (5 Mo maximum).";
+        return;
+      }
+      let text;
+      try {
+        text = await wmt.data.readFile(file);
+      } catch {
+        if (turn === sequence) message.textContent = "Lecture du fichier impossible.";
+        return;
+      }
+      if (turn !== sequence) return;
+      read = readBackup(text);
       if (!read.ok) {
         message.textContent = read.error;
         read = null;
@@ -194,7 +201,13 @@
       if (!read) return;
       importBtn.disabled = true;
       message.textContent = "Import en cours, la page va se recharger.";
-      await applyBackup(read, { collection: withCollection.box.checked, settings: withSettings.box.checked });
+      try {
+        await applyBackup(read, { collection: withCollection.box.checked, settings: withSettings.box.checked });
+      } catch (error) {
+        message.textContent = `Échec de l'import : ${error.message}`;
+        importBtn.disabled = false;
+        return;
+      }
       wmt.data.reload();
     });
 
@@ -355,5 +368,5 @@
     sync();
   }
 
-  wmt.data = { mount, open, close, isOpen, sections, exportBackup, importBackup, download, reload: () => location.reload() };
+  wmt.data = { mount, open, close, isOpen, sections, exportBackup, importBackup, download, readFile, reload: () => location.reload() };
 })(window);

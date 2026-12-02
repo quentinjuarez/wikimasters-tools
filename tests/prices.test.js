@@ -378,3 +378,17 @@ test("clear empties the memory and the stored prices and notifies the listeners"
   assert.strictEqual(prices.value("c1", "R"), undefined);
   assert.ok(notified > 0);
 });
+
+test("merge adds unknown prices, replaces older ones, keeps fresher ones and persists", async () => {
+  const { prices, store } = setup({ saved: { c1: { averages: { R: 1 }, fetchedAt: 100 }, c2: { averages: { R: 2 }, fetchedAt: 100 } } });
+  await prices.load();
+  const changed = await prices.merge([
+    { id: "c1", averages: { R: 9 }, fetchedAt: 50 },
+    { id: "c2", averages: { R: 8 }, fetchedAt: 200 },
+    { id: "c3", averages: { R: 7 }, fetchedAt: 1 },
+  ]);
+  assert.strictEqual(changed, 2);
+  assert.deepStrictEqual([prices.value("c1", "R"), prices.value("c2", "R"), prices.value("c3", "R")], [1, 8, 7]);
+  const stored = Object.fromEntries((await store.loadAll("prices")).map((r) => [r.id, r.averages.R]));
+  assert.deepStrictEqual(stored, { c1: 1, c2: 8, c3: 7 });
+});

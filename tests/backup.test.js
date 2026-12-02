@@ -63,3 +63,49 @@ test("plan accepts an entry without sales and an empty backup", () => {
   assert.strictEqual(backup.plan({ prices: [{ id: "c9", ...entry(1, {}) }] }, {}).added, 1);
   assert.deepStrictEqual(backup.plan({ prices: [] }, { c1: entry(1) }), { records: [], added: 0, updated: 0, stale: 0, invalid: 0 });
 });
+
+test("plan rejects records that could poison the cache or the prototype", () => {
+  const now = 1000000000000;
+  const base = { averages: { R: 5 }, fetchedAt: now - 10, title: "A", rarity: "R" };
+  const incoming = {
+    prices: [
+      { id: "ok", ...base },
+      { id: "t", ...base, title: 5 },
+      { id: "r", ...base, rarity: "ZZ" },
+      { id: "f", ...base, fetchedAt: now + 3 * 86400000 },
+      { ...base, id: "__proto__" },
+      { id: "big", ...base, averages: { R: 1e12 } },
+    ],
+  };
+  const result = backup.plan(incoming, {}, now);
+  assert.deepStrictEqual({ added: result.added, invalid: result.invalid }, { added: 1, invalid: 5 });
+  assert.strictEqual(backup.plan({ prices: [{ id: "constructor", ...base }] }, {}, now).added, 1);
+});
+
+test("sanitizeCollection rebuilds valid cards, drops malformed ones and refuses an impossible snapshot date", () => {
+  const now = 1000000000000;
+  const card = { cardId: "k1", title: "Un", rarity: "R", copies: [{ id: "o1", starred: true, extra: 1 }], tags: [{ id: null, name: "Paris" }], extra: "x" };
+  const collection = {
+    cards: [card, { ...card, cardId: "k2", copies: "x" }, { ...card, cardId: "k3", rarity: "ZZ" }, { ...card, cardId: "k4", tags: [{ name: "" }] }, { ...card, cardId: "k5", copies: [{ id: 5 }] }, { ...card, cardId: 7 }],
+    meta: { savedAt: now - 5, rarities: { R: { serverCount: 2, loaded: 2, syncedAt: 1, junk: 1 }, X: { serverCount: 1 } }, tagMeta: { a: 1 }, tagOptions: [{ id: "t" }] },
+  };
+  const result = backup.sanitizeCollection(collection, now);
+  assert.deepStrictEqual(result.cards, [{ cardId: "k1", title: "Un", rarity: "R", copies: [{ id: "o1", starred: true }], tags: [{ id: null, name: "Paris" }] }]);
+  assert.deepStrictEqual(result.meta, { rarities: { R: { serverCount: 2, loaded: 2, syncedAt: 1 } }, tagMeta: {}, tagOptions: [], savedAt: now - 5 });
+  assert.strictEqual(backup.sanitizeCollection({ ...collection, meta: { ...collection.meta, savedAt: now + 3 * 86400000 } }, now), null);
+  assert.strictEqual(backup.sanitizeCollection({ cards: "x", meta: {} }, now), null);
+});
+
+test("sanitizeSettings keeps only known keys, normalized", () => {
+  const result = backup.sanitizeSettings({
+    prefs: { autoMarket: "yes", autoGlobal: 1 },
+    sale: { amount: -5, duration: 999 },
+    filters: { rarities: "R", text: "a" },
+    "rate-setting": { manual: 1e12 },
+    other: { a: 1 },
+  });
+  assert.deepStrictEqual(result, { prefs: { autoMarket: true, autoGlobal: false, rememberFilters: true }, sale: { amount: 10, duration: 10, visible: true }, "rate-setting": { manual: 10000 } });
+  const filters = { text: "a", tag: null, sort: "Nom", rarities: ["R"], junk: 1 };
+  assert.deepStrictEqual(backup.sanitizeSettings({ filters }).filters, { text: "a", tag: null, sort: "Nom", rarities: ["R"] });
+  assert.deepStrictEqual(backup.sanitizeSettings(null), {});
+});

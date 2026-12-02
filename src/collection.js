@@ -106,7 +106,13 @@
       await save();
     }
 
+    async function replace({ cards, meta }) {
+      cache = { ...logic.emptyCache(), ...meta, cards };
+      await save();
+    }
+
     return {
+      replace,
       dropCopies,
       load,
       refreshStats,

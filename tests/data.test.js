@@ -201,7 +201,7 @@ test("choosing a valid file previews the merge and writes nothing until confirme
 test("the collection is replaced only by a newer snapshot and settings only when ticked", async () => {
   const { w, doc } = await seeded();
   w.WMT.data.reload = () => {};
-  const collection = { cards: [{ cardId: "k9", title: "Neuf", rarity: "C", copies: [], tags: [] }], meta: { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: 9999999999999 } };
+  const collection = { cards: [{ cardId: "k9", title: "Neuf", rarity: "C", copies: [], tags: [] }], meta: { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: Date.now() + 3600000 } };
   const settings = { prefs: { autoMarket: true, autoGlobal: false, rememberFilters: true } };
 
   await w.WMT.data.importBackup(backupText({ collection: { ...collection, meta: { ...collection.meta, savedAt: 0 } }, settings }), { collection: true, settings: false });
@@ -210,7 +210,7 @@ test("the collection is replaced only by a newer snapshot and settings only when
 
   await w.WMT.data.importBackup(backupText({ collection, settings }), { collection: true, settings: true });
   assert.deepStrictEqual((await w.WMT.store.loadAll("cards")).map((c) => c.cardId), ["k9"]);
-  assert.strictEqual((await w.WMT.store.get("collection-meta")).savedAt, 9999999999999);
+  assert.strictEqual((await w.WMT.store.get("collection-meta")).savedAt, collection.meta.savedAt);
   assert.strictEqual((await w.WMT.store.get("prefs")).autoMarket, true);
   assert.ok(doc);
 });
@@ -282,4 +282,90 @@ test("the features list names every feature of the French README", async () => {
   assert.ok(leads.length >= 8);
   const text = sectionOf(doc, "features").textContent;
   for (const lead of leads) assert.ok(text.toLowerCase().includes(lead.toLowerCase()), lead);
+});
+
+const importBtnOf = (doc) => buttonOf(sectionOf(doc, "data"), "Importer");
+
+test("the merge is planned again at confirmation, so a price refreshed in between is not overwritten", async () => {
+  const { w, doc } = await seeded();
+  w.WMT.data.reload = () => {};
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  await pickFile(w, doc, backupText());
+  await until(() => !importBtnOf(doc).closest(".wmt-import-options").hidden);
+  await w.WMT.prices.merge([{ id: "k3", averages: { R: 99 }, fetchedAt: 999 }]);
+  importBtnOf(doc).click();
+  await sleep(100);
+  assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200, k3: 999 });
+});
+
+test("an oversized file is refused before it is read", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  let reads = 0;
+  w.WMT.data.readFile = async () => (reads += 1, "{}");
+  const input = doc.querySelector('[data-section="data"] input[type=file]');
+  Object.defineProperty(input, "files", { value: [{ size: 50 * 1024 * 1024, name: "big.json" }], configurable: true });
+  input.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await until(() => /trop volumineux/.test(sectionOf(doc, "data").textContent));
+  assert.strictEqual(reads, 0);
+});
+
+test("malformed cards, snapshot dates and settings from a file never reach the storage", async () => {
+  const { w } = await seeded();
+  w.WMT.data.reload = () => {};
+  const future = Date.now() + 10 * 86400000;
+  const good = { cardId: "k9", title: "Neuf", rarity: "C", copies: [], tags: [] };
+  const meta = { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: Date.now() + 3600000 };
+  await w.WMT.data.importBackup(backupText({ collection: { cards: [good, { cardId: "bad" }], meta }, settings: { "rate-setting": { manual: 1e12 }, filters: { rarities: "R" } } }), { collection: true, settings: true });
+  assert.deepStrictEqual((await w.WMT.store.loadAll("cards")).map((c) => c.cardId), ["k9"]);
+  assert.strictEqual((await w.WMT.store.get("rate-setting")).manual, 10000);
+  assert.strictEqual(await w.WMT.store.get("filters"), undefined);
+  await w.WMT.data.importBackup(backupText({ collection: { cards: [{ ...good, cardId: "k10" }], meta: { ...meta, savedAt: future } } }), { collection: true, settings: false });
+  assert.deepStrictEqual((await w.WMT.store.loadAll("cards")).map((c) => c.cardId), ["k9"]);
+});
+
+test("a storage failure during the import is reported and the button works again", async () => {
+  const { w, doc } = await seeded();
+  let reloads = 0;
+  w.WMT.data.reload = () => (reloads += 1);
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  await pickFile(w, doc, backupText());
+  await until(() => !importBtnOf(doc).closest(".wmt-import-options").hidden);
+  w.WMT.store.putMany = async () => {
+    throw new Error("quota");
+  };
+  importBtnOf(doc).click();
+  await until(() => /Échec de l'import/.test(sectionOf(doc, "data").textContent));
+  assert.strictEqual(importBtnOf(doc).disabled, false);
+  assert.strictEqual(reloads, 0);
+});
+
+test("only the last chosen file is previewed, even when an earlier read finishes later", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const slow = backupText();
+  const fast = JSON.stringify({ app: "wikimasters-tools", format: 1, prices: [] });
+  let releaseSlow;
+  const reads = [new Promise((resolve) => (releaseSlow = () => resolve(slow))), Promise.resolve(fast)];
+  w.WMT.data.readFile = () => reads.shift();
+  const input = doc.querySelector('[data-section="data"] input[type=file]');
+  Object.defineProperty(input, "files", { value: [{ size: 10, name: "a.json" }], configurable: true });
+  input.dispatchEvent(new w.Event("change", { bubbles: true }));
+  input.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await until(() => /0 prix dans le fichier/.test(sectionOf(doc, "data").textContent));
+  releaseSlow();
+  await sleep(50);
+  assert.match(sectionOf(doc, "data").textContent, /0 prix dans le fichier/);
+});
+
+test("a file that cannot be read shows a message", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  w.WMT.data.readFile = async () => {
+    throw new Error("disk");
+  };
+  const input = doc.querySelector('[data-section="data"] input[type=file]');
+  Object.defineProperty(input, "files", { value: [{ size: 10, name: "a.json" }], configurable: true });
+  input.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await until(() => /Lecture du fichier impossible/.test(sectionOf(doc, "data").textContent));
 });

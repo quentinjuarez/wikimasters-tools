@@ -240,6 +240,20 @@
         notify(null);
         pump();
       },
+      async merge(records) {
+        let changed = 0;
+        for (const { id, ...entry } of records) {
+          if (Object.hasOwn(data, id) && data[id].fetchedAt >= entry.fetchedAt) continue;
+          data[id] = entry;
+          dirty.add(id);
+          changed += 1;
+        }
+        if (changed) {
+          notify(null);
+          await flush();
+        }
+        return changed;
+      },
       async clear() {
         this.cancel(() => true);
         clearTimeout(persistTimer);

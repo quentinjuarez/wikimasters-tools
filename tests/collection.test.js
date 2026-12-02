@@ -109,3 +109,17 @@ test("saving writes only the cards that changed and deletes the ones that left",
   await collection.syncRarities(["L"], ctl);
   assert.strictEqual((await store.loadAll("cards")).length, 10);
 });
+
+test("replace swaps the whole cache through the usual save, so memory and storage agree", async () => {
+  const store = createMemoryStore({
+    cards: [{ cardId: "a", title: "A", rarity: "R", copies: [], tags: [] }, { cardId: "b", title: "B", rarity: "R", copies: [], tags: [] }],
+    kv: { "collection-meta": { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: 1 } },
+  });
+  const { collection } = setup(store);
+  await collection.load();
+  await collection.replace({ cards: [{ cardId: "x", title: "X", rarity: "R", copies: [], tags: [] }], meta: { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: 7 } });
+  assert.deepStrictEqual(collection.cache().cards.map((c) => c.cardId), ["x"]);
+  assert.strictEqual(collection.cache().savedAt, 7);
+  assert.deepStrictEqual((await store.loadAll("cards")).map((c) => c.cardId), ["x"]);
+  assert.strictEqual((await store.get("collection-meta")).savedAt, 7);
+});
