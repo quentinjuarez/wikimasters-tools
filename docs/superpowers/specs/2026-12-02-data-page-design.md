@@ -8,7 +8,7 @@ Prices and the collection snapshot live only in `chrome.storage.local`. Uninstal
 
 - A new item "Prix et données" in the site's left navigation opens a full-width page over the main area. The site's sidebar stays visible, and clicking any other sidebar item closes the page. No route change, no reload.
 - Section **Données**: export to one JSON file, import from a JSON file with a preview before anything is written.
-- Section **Réglages**: the existing settings in one place (automatic calculation on market and global collection, remember filters, sale amount and duration, request pace) plus "Vider le cache des prix" with a confirmation.
+- Section **Réglages**: the existing settings in one place (automatic calculation on market and global collection, remember filters, sale amount and duration) plus "Vider le cache des prix" with a confirmation.
 - Section **Fonctionnalités**: a short static list of what the extension does, kept in sync with the README.
 
 ## Non-goals and anti-goals
@@ -65,7 +65,7 @@ Three checkboxes at export time: prices (always on, locked), collection snapshot
 
 ### Settings
 
-Bound to the existing `prefs`, `sale` and `rate-setting` keys through the existing modules, so the in-panel controls and the page never disagree. The pace control in the estimate panel stays where it is. "Vider le cache" removes the prices table only, after a confirmation that states the count.
+Bound to the existing `prefs`, `sale` and `rate-setting` keys through the existing modules, so the in-panel controls and the page never disagree. The request pace control stays in the estimate panel; the page only links to it. "Vider le cache" removes the prices table only, after a confirmation that states the count.
 
 ### Features
 
