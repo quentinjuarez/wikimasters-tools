@@ -105,6 +105,93 @@
     };
   }
 
+  const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
+
+  function readBackup(text) {
+    const parsed = wmt.backup.parse(text);
+    if (!parsed.ok) return parsed;
+    return { ok: true, backup: parsed.backup, plan: wmt.backup.plan(parsed.backup, wmt.prices.all()) };
+  }
+
+  async function applyBackup({ backup, plan }, { collection, settings }) {
+    wmt.prices.cancel(() => true);
+    await wmt.prices.flush();
+    await wmt.store.putMany("prices", plan.records);
+    const incoming = backup.collection;
+    const current = wmt.collection.cache();
+    if (collection && Array.isArray(incoming?.cards) && isObject(incoming.meta) && incoming.meta.savedAt > (current.savedAt ?? 0)) {
+      const cards = incoming.cards.filter((card) => typeof card?.cardId === "string");
+      const kept = new Set(cards.map((card) => card.cardId));
+      await wmt.store.putMany("cards", cards);
+      await wmt.store.deleteMany("cards", current.cards.map((card) => card.cardId).filter((id) => !kept.has(id)));
+      await wmt.store.set("collection-meta", incoming.meta);
+    }
+    if (settings && isObject(backup.settings)) {
+      for (const key of SETTING_KEYS) if (isObject(backup.settings[key])) await wmt.store.set(key, backup.settings[key]);
+    }
+  }
+
+  async function importBackup(text, options) {
+    const read = readBackup(text);
+    if (!read.ok) return read;
+    await applyBackup(read, options);
+    wmt.data.reload();
+    return { ok: true, plan: read.plan };
+  }
+
+  const readFile = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(file);
+    });
+
+  function buildImport() {
+    const input = ui.el("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.setAttribute("aria-label", "Fichier de sauvegarde");
+    const message = ui.el("p", "wmt-line");
+    const withCollection = ui.toggle("Remplacer la collection si elle est plus récente", true);
+    const withSettings = ui.toggle("Importer aussi les réglages", false);
+    const importBtn = ui.button("Importer", "wmt-primary");
+    const options = ui.el("div", "wmt-import-options");
+    options.hidden = true;
+    options.append(withCollection.label, withSettings.label, importBtn);
+    let read = null;
+
+    input.addEventListener("change", async () => {
+      read = null;
+      options.hidden = true;
+      const file = input.files?.[0];
+      if (!file) return;
+      read = readBackup(await readFile(file));
+      if (!read.ok) {
+        message.textContent = read.error;
+        read = null;
+        return;
+      }
+      const { plan, backup } = read;
+      message.textContent = `${ui.format(backup.prices.length)} prix dans le fichier : ${plan.added} nouveaux, ${plan.updated} plus récents, ${plan.stale} ignorés car plus anciens, ${plan.invalid} invalides.`;
+      withCollection.label.hidden = !backup.collection;
+      withSettings.label.hidden = !backup.settings;
+      options.hidden = false;
+    });
+
+    importBtn.addEventListener("click", async () => {
+      if (!read) return;
+      importBtn.disabled = true;
+      message.textContent = "Import en cours, la page va se recharger.";
+      await applyBackup(read, { collection: withCollection.box.checked, settings: withSettings.box.checked });
+      wmt.data.reload();
+    });
+
+    const block = ui.el("div", "wmt-import");
+    block.append(ui.el("h3", "wmt-subtitle", "Importer"), input, message, options);
+    sections.data.append(block);
+  }
+
   function buildItem(template) {
     const link = ui.el("a", template.className);
     link.href = "#";
@@ -164,11 +251,12 @@
   function mount() {
     page = buildPage();
     refreshExport = buildExport();
+    buildImport();
     document.addEventListener("click", onNavClick, true);
     window.addEventListener("popstate", close);
     new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
     sync();
   }
 
-  wmt.data = { mount, open, close, isOpen, sections, exportBackup, download };
+  wmt.data = { mount, open, close, isOpen, sections, exportBackup, importBackup, download, reload: () => location.reload() };
 })(window);

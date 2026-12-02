@@ -123,7 +123,7 @@ test("the export block shows the counts and honours its checkboxes", async () =>
   assert.match(section.textContent, /2 prix en cache/);
   assert.match(section.textContent, /collection \(2 cartes\)/i);
   const exportBtn = [...section.querySelectorAll("button")].find((b) => b.textContent === "Exporter");
-  const boxes = [...section.querySelectorAll("input[type=checkbox]")];
+  const boxes = [...section.querySelectorAll(".wmt-export input[type=checkbox]")];
   assert.deepStrictEqual(boxes.map((b) => b.checked), [true, true]);
   boxes[1].checked = false;
   exportBtn.click();
@@ -143,4 +143,85 @@ test("the default download hands a JSON blob to an anchor with the file name", a
   w.WMT.data.download("a.json", "{}");
   assert.strictEqual(seen[0].type, "application/json");
   assert.strictEqual(seen[1], "a.json");
+});
+
+const backupText = (extra = {}) =>
+  JSON.stringify({
+    app: "wikimasters-tools",
+    format: 1,
+    exportedAt: 1,
+    prices: [
+      { id: "k1", averages: { R: 1 }, fetchedAt: 50, title: "Carte 1", rarity: "R" },
+      { id: "k3", averages: { R: 30 }, fetchedAt: 300, title: "Carte 3", rarity: "R" },
+      { id: "bad", averages: { R: -1 }, fetchedAt: 300 },
+    ],
+    ...extra,
+  });
+
+const pickFile = async (w, doc, text) => {
+  const input = doc.querySelector('[data-section="data"] input[type=file]');
+  Object.defineProperty(input, "files", { value: [new w.File([text], "backup.json")], configurable: true });
+  input.dispatchEvent(new w.Event("change", { bubbles: true }));
+};
+
+const storedPrices = async (w) => Object.fromEntries((await w.WMT.store.loadAll("prices")).map((r) => [r.id, r.fetchedAt]));
+
+test("a file that is not a backup shows a message and writes nothing", async () => {
+  const { w, doc } = await seeded();
+  let reloads = 0;
+  w.WMT.data.reload = () => (reloads += 1);
+  for (const text of ["not json", JSON.stringify({ app: "other", format: 1, prices: [] }), JSON.stringify({ app: "wikimasters-tools", format: 2, prices: [] })]) {
+    const result = await w.WMT.data.importBackup(text, { collection: true, settings: true });
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.error);
+  }
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  await pickFile(w, doc, "not json");
+  await until(() => /pas un JSON valide/.test(doc.querySelector('[data-section="data"]').textContent));
+  assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200 });
+  assert.strictEqual(reloads, 0);
+});
+
+test("choosing a valid file previews the merge and writes nothing until confirmed", async () => {
+  const { w, doc } = await seeded();
+  let reloads = 0;
+  w.WMT.data.reload = () => (reloads += 1);
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  await pickFile(w, doc, backupText());
+  const section = doc.querySelector('[data-section="data"]');
+  await until(() => /3 prix dans le fichier : 1 nouveaux, 0 plus récents, 1 ignorés car plus anciens, 1 invalides/.test(section.textContent));
+  assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200 });
+  assert.strictEqual(reloads, 0);
+
+  [...section.querySelectorAll("button")].find((b) => b.textContent === "Importer").click();
+  await until(() => reloads === 1);
+  assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200, k3: 300 });
+});
+
+test("the collection is replaced only by a newer snapshot and settings only when ticked", async () => {
+  const { w, doc } = await seeded();
+  w.WMT.data.reload = () => {};
+  const collection = { cards: [{ cardId: "k9", title: "Neuf", rarity: "C", copies: [], tags: [] }], meta: { rarities: {}, tagMeta: {}, tagOptions: [], savedAt: 9999999999999 } };
+  const settings = { prefs: { autoMarket: true, autoGlobal: false, rememberFilters: true } };
+
+  await w.WMT.data.importBackup(backupText({ collection: { ...collection, meta: { ...collection.meta, savedAt: 0 } }, settings }), { collection: true, settings: false });
+  assert.deepStrictEqual((await w.WMT.store.loadAll("cards")).map((c) => c.cardId).sort(), ["k1", "k2"]);
+  assert.strictEqual((await w.WMT.store.get("prefs")).autoMarket, false);
+
+  await w.WMT.data.importBackup(backupText({ collection, settings }), { collection: true, settings: true });
+  assert.deepStrictEqual((await w.WMT.store.loadAll("cards")).map((c) => c.cardId), ["k9"]);
+  assert.strictEqual((await w.WMT.store.get("collection-meta")).savedAt, 9999999999999);
+  assert.strictEqual((await w.WMT.store.get("prefs")).autoMarket, true);
+  assert.ok(doc);
+});
+
+test("a backup without prices imports its settings and reloads", async () => {
+  const { w } = await seeded();
+  let reloads = 0;
+  w.WMT.data.reload = () => (reloads += 1);
+  const result = await w.WMT.data.importBackup(JSON.stringify({ app: "wikimasters-tools", format: 1, prices: [], settings: { sale: { amount: 7, duration: 10, visible: true } } }), { collection: false, settings: true });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual((await w.WMT.store.get("sale")).amount, 7);
+  assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200 });
+  assert.strictEqual(reloads, 1);
 });
