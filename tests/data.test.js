@@ -225,3 +225,61 @@ test("a backup without prices imports its settings and reloads", async () => {
   assert.deepStrictEqual(await storedPrices(w), { k1: 100, k2: 200 });
   assert.strictEqual(reloads, 1);
 });
+
+const sectionOf = (doc, key) => doc.querySelector(`[data-section="${key}"]`);
+const buttonOf = (section, label) => [...section.querySelectorAll("button")].find((b) => b.textContent === label);
+
+test("the settings section reads and writes the existing settings", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const section = sectionOf(doc, "settings");
+  const boxes = [...section.querySelectorAll("input[type=checkbox]")];
+  assert.deepStrictEqual(boxes.slice(0, 3).map((b) => b.checked), [false, true, false]);
+  boxes[0].checked = true;
+  boxes[0].dispatchEvent(new w.Event("change", { bubbles: true }));
+  assert.strictEqual(w.WMT.prefs.get("autoMarket"), true);
+  assert.strictEqual((await w.WMT.store.get("prefs")).autoMarket, true);
+
+  const amount = section.querySelector("input[type=number]");
+  assert.strictEqual(amount.value, "25");
+  amount.value = "40";
+  amount.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.strictEqual(w.WMT.sale.get().amount, 40);
+  assert.ok(section.querySelector("select").options.length > 1);
+});
+
+test("clearing the price cache asks for a confirmation that states the count, then keeps the rest", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const section = sectionOf(doc, "settings");
+  buttonOf(section, "Vider le cache des prix").click();
+  assert.match(section.textContent, /Supprimer 2 prix du cache/);
+  buttonOf(section, "Annuler").click();
+  assert.strictEqual(Object.keys(w.WMT.prices.all()).length, 2);
+
+  buttonOf(section, "Vider le cache des prix").click();
+  buttonOf(section, "Confirmer").click();
+  await until(() => Object.keys(w.WMT.prices.all()).length === 0);
+  assert.strictEqual((await w.WMT.store.loadAll("prices")).length, 0);
+  assert.strictEqual((await w.WMT.store.loadAll("cards")).length, 2);
+  assert.strictEqual((await w.WMT.store.get("prefs")).autoGlobal, true);
+  assert.match(sectionOf(doc, "data").textContent, /0 prix en cache/);
+});
+
+test("the settings section opens the estimate panel for the request pace", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  buttonOf(sectionOf(doc, "settings"), "Ouvrir le panneau d'estimation").click();
+  assert.strictEqual(doc.querySelector(".wmt-panel").dataset.open, "true");
+});
+
+test("the features list names every feature of the French README", async () => {
+  const { w, doc } = await seeded();
+  click(w, doc.querySelector("[data-wmt-nav]"));
+  const readme = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "README.fr.md"), "utf8");
+  const features = readme.split("## Fonctions")[1].split("\n## ")[0];
+  const leads = [...features.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+  assert.ok(leads.length >= 8);
+  const text = sectionOf(doc, "features").textContent;
+  for (const lead of leads) assert.ok(text.toLowerCase().includes(lead.toLowerCase()), lead);
+});

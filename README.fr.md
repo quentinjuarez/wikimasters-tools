@@ -15,6 +15,7 @@ Projet indépendant, ni édité, ni approuvé, ni parrainé par WikiMasters.
 - **Tri « Prix décroissant »** ajouté au tri de la collection, avec les filtres du site.
 - **Bouton Vendre** sur chaque carte (montant et durée réglés une fois) et **bouton Enchérir** sur les ventes du marché (mise minimale).
 - **Filtres mémorisés** et **raccourcis clavier** pour les paquets.
+- **Prix et données** : une page dans le menu du site pour exporter les prix en cache vers un fichier JSON, les réimporter sans rien écraser de plus récent et regrouper les réglages.
 
 Les actions (vente, mise, ouverture) ne partent que sur un clic. Les prix sont chargés un par un, à un rythme qui suit les limites du site. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

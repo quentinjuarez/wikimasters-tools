@@ -366,3 +366,15 @@ test("the manual interval overrides the learned cadence, is respected by every r
   second.prices.setMinInterval(null);
   assert.strictEqual(second.prices.status().gapMs, 4000);
 });
+
+test("clear empties the memory and the stored prices and notifies the listeners", async () => {
+  const { prices, store } = setup({ saved: { c1: { averages: { R: 1 }, fetchedAt: 1 }, c2: { averages: { R: 2 }, fetchedAt: 2 } } });
+  await prices.load();
+  let notified = 0;
+  prices.onChange(() => (notified += 1));
+  await prices.clear();
+  assert.strictEqual(Object.keys(prices.all()).length, 0);
+  assert.strictEqual((await store.loadAll("prices")).length, 0);
+  assert.strictEqual(prices.value("c1", "R"), undefined);
+  assert.ok(notified > 0);
+});

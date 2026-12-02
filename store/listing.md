@@ -33,6 +33,7 @@ Ce que tu obtiens
 - Un bouton Vendre sur chaque carte, avec le montant et la durée que tu as choisis une fois pour toutes.
 - Un bouton Enchérir sur les ventes du marché, qui propose directement la mise minimale.
 - Tes filtres de collection mémorisés d'une visite à l'autre.
+- Une page « Prix et données » dans le menu du site : export des prix en cache dans un fichier, import sans rien écraser de plus récent, réglages regroupés.
 - Des raccourcis clavier pour les paquets : flèche haut pour ouvrir, flèche bas pour continuer, flèches gauche et droite pour passer d'une carte à l'autre.
 
 Respect du site

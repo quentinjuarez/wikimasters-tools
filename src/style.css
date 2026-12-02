@@ -271,3 +271,6 @@ body:not(.wmt-hide-sell) .wmt-collection .mt-auto > div[class*="border-t"], .wmt
 .wmt-page[hidden] { display: none; }
 .wmt-page .wmt-head h1 { font-family: var(--font-heading, inherit); font-size: 1.5rem; font-weight: 700; }
 [data-wmt-nav][aria-current="page"] { background: color-mix(in srgb, var(--color-accent, #34d399) 16%, transparent); color: var(--color-accent, #34d399); }
+.wmt-page .wmt-subtitle { margin-top: 0.75rem; font-weight: 700; }
+.wmt-page .wmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.wmt-page .wmt-features { display: flex; flex-direction: column; gap: 0.5rem; padding: 0; list-style: none; }

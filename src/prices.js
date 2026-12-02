@@ -240,6 +240,15 @@
         notify(null);
         pump();
       },
+      async clear() {
+        this.cancel(() => true);
+        clearTimeout(persistTimer);
+        dirty.clear();
+        const ids = Object.keys(data);
+        data = {};
+        await store.deleteMany("prices", ids);
+        notify(null);
+      },
       cancel(predicate) {
         for (const name of ["high", "low"]) {
           queues[name] = queues[name].filter((entry) => {

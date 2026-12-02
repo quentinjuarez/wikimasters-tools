@@ -9,6 +9,16 @@
     ["features", "Fonctionnalités"],
   ];
 
+  const FEATURES = [
+    ["Prix moyen sur chaque carte", "Collection, marché, enchères, paquets et échanges. Un prix calculé est gardé et ne se met à jour que sur un clic."],
+    ["Estimation de la collection", "Valeur totale, répartition par rareté, filtres et progression avec temps restant."],
+    ["Tri « Prix décroissant »", "Ajouté au tri de la collection, avec les filtres du site."],
+    ["Bouton Vendre", "Sur chaque carte, avec un montant et une durée réglés une fois."],
+    ["Bouton Enchérir", "Sur les ventes du marché, avec la mise minimale."],
+    ["Filtres mémorisés", "Les filtres de la collection sont retrouvés à chaque visite."],
+    ["Raccourcis clavier", "Pour ouvrir les paquets."],
+    ["Prix et données", "Cette page : export et import des prix en cache, réglages."],
+  ];
   const SETTING_KEYS = ["prefs", "sale", "filters", "rate-setting"];
 
   const sections = {};
@@ -16,6 +26,7 @@
   let page = null;
   let scheduled = false;
   let refreshExport = () => {};
+  let refreshSettings = () => {};
 
   const navigation = () => document.querySelector("nav");
 
@@ -192,6 +203,89 @@
     sections.data.append(block);
   }
 
+  function buildSettings() {
+    const section = sections.settings;
+    const prefToggles = [
+      ["autoMarket", "Calcul automatique des prix du marché", true],
+      ["autoGlobal", "Calcul automatique des prix de la collection globale", true],
+      ["rememberFilters", "Mémoriser mes filtres", false],
+    ].map(([key, label, refresh]) => {
+      const toggle = ui.toggle(label, wmt.prefs.get(key));
+      toggle.box.addEventListener("change", () => {
+        wmt.prefs.set(key, toggle.box.checked);
+        if (refresh) wmt.badges.refreshAll();
+      });
+      return { key, toggle };
+    });
+
+    const amount = ui.el("input", "wmt-input wmt-amount");
+    amount.type = "number";
+    amount.min = "1";
+    amount.step = "1";
+    amount.setAttribute("aria-label", "Mise de départ");
+    const duration = ui.el("select", "wmt-input wmt-duration");
+    duration.setAttribute("aria-label", "Durée");
+    for (const [minutes, text] of wmt.logic.SALE_DURATIONS) {
+      const option = ui.el("option", "", text);
+      option.value = String(minutes);
+      duration.append(option);
+    }
+    const visible = ui.toggle("Boutons de vente", true);
+    amount.addEventListener("input", () => {
+      const value = Number(amount.value);
+      const valid = Number.isInteger(value) && value >= 1;
+      amount.toggleAttribute("aria-invalid", !valid);
+      if (valid) wmt.sale.update({ amount: value });
+    });
+    duration.addEventListener("change", () => wmt.sale.update({ duration: Number(duration.value) }));
+    visible.box.addEventListener("change", () => wmt.sale.update({ visible: visible.box.checked }));
+    const saleRow = ui.el("div", "wmt-row");
+    saleRow.append(ui.el("span", "wmt-muted", "Vente"), amount, ui.el("span", "", "W"), duration);
+
+    const paceBtn = ui.button("Ouvrir le panneau d'estimation");
+    paceBtn.addEventListener("click", () => wmt.estimate.toggle());
+    const paceRow = ui.el("div", "wmt-row");
+    paceRow.append(ui.el("span", "wmt-line", "Rythme des requêtes"), paceBtn);
+
+    const clearBtn = ui.button("Vider le cache des prix");
+    const confirmText = ui.el("span", "wmt-line");
+    const confirmBtn = ui.button("Confirmer", "wmt-primary");
+    const cancelBtn = ui.button("Annuler");
+    const confirmRow = ui.el("div", "wmt-row");
+    confirmRow.hidden = true;
+    confirmRow.append(confirmText, confirmBtn, cancelBtn);
+    clearBtn.addEventListener("click", () => {
+      confirmText.textContent = `Supprimer ${ui.plural(Object.keys(wmt.prices.all()).length, "prix")} du cache ? Cette action est irréversible.`;
+      confirmRow.hidden = false;
+    });
+    cancelBtn.addEventListener("click", () => (confirmRow.hidden = true));
+    confirmBtn.addEventListener("click", async () => {
+      await wmt.prices.clear();
+      confirmRow.hidden = true;
+      refreshExport();
+    });
+
+    section.append(...prefToggles.map(({ toggle }) => toggle.label), visible.label, saleRow, paceRow, clearBtn, confirmRow);
+    return function refresh() {
+      for (const { key, toggle } of prefToggles) toggle.box.checked = wmt.prefs.get(key);
+      const sale = wmt.sale.get();
+      amount.value = String(sale.amount);
+      duration.value = String(sale.duration);
+      visible.box.checked = sale.visible;
+      confirmRow.hidden = true;
+    };
+  }
+
+  function buildFeatures() {
+    const list = ui.el("ul", "wmt-features");
+    for (const [title, text] of FEATURES) {
+      const item = ui.el("li", "wmt-line");
+      item.append(ui.el("strong", "", title), ` ${text}`);
+      list.append(item);
+    }
+    sections.features.append(list);
+  }
+
   function buildItem(template) {
     const link = ui.el("a", template.className);
     link.href = "#";
@@ -237,6 +331,7 @@
     page.style.left = `${nav ? Math.round(nav.getBoundingClientRect().right) : 0}px`;
     page.hidden = false;
     refreshExport();
+    refreshSettings();
     item?.setAttribute("aria-current", "page");
     document.addEventListener("keydown", onKey);
   }
@@ -252,6 +347,8 @@
     page = buildPage();
     refreshExport = buildExport();
     buildImport();
+    refreshSettings = buildSettings();
+    buildFeatures();
     document.addEventListener("click", onNavClick, true);
     window.addEventListener("popstate", close);
     new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });

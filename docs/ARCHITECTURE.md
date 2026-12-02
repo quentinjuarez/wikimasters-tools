@@ -30,6 +30,7 @@ card DOM ──► badges.js ──► prices.js (queue) ──► site API (pri
 | `bar.js`, `estimate.js` | The status pill and the estimation panel. |
 | `sale.js`, `bid.js` | Per-card Sell and Bid buttons. |
 | `priceview.js`, `filters.js` | The "price, descending" sort and saved filters, both driven through the site's own controls. |
+| `backup.js`, `data.js` | The "Prix et données" page: the pure backup format and merge rules, and the sidebar item with the export, import and settings page. |
 | `prefs.js`, `packs.js`, `ui.js` | Settings strips, pack keyboard shortcuts, small DOM helpers. |
 
 ## Key decisions
@@ -39,6 +40,8 @@ card DOM ──► badges.js ──► prices.js (queue) ──► site API (pri
 **Durable cache, never overwritten by errors.** A known price does not expire and a failed request never erases it. Writes are per record with a short debounce, so recalculating one card does not rewrite the whole cache. Storage lives in the extension's own area, not in the page's origin, so site-side clearing cannot remove it.
 
 **Use the site's UI instead of replacing it.** Saved filters are restored by driving the site's own search box, tag menu and rarity chips. The price sort is an extra option injected into the site's sort menu. Styles reuse the site's CSS variables and card frame so the extension follows its theme.
+
+**Backups never overwrite fresher data.** The export is one JSON file (`format: 1`). The import validates every record, merges per card by `fetchedAt` and shows a preview before writing. It writes to storage and reloads the page, so no module holds state that disagrees with storage.
 
 **Actions only on click.** Selling and bidding happen on an explicit click, one action per click. There is no bulk action and no automatic pack opening. When the site asks for a human verification, the extension fills in the site's own form and leaves the final click, and the verification, to the user.
 

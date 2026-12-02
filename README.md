@@ -15,6 +15,7 @@ Independent project, not published, endorsed or sponsored by WikiMasters.
 - **"Price, descending" sort** added to the collection sort menu, working with the site's own filters.
 - **Sell button** on every card (amount and duration set once) and **Bid button** on market listings (minimum bid).
 - **Saved collection filters** and **keyboard shortcuts** for packs.
+- **Prices and data**: a page in the site menu to export the cached prices to a JSON file, import them back without overwriting anything fresher, and gather the settings.
 
 Actions (sell, bid, open) only happen on a click. Prices load one at a time, at a pace that follows the site's limits. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

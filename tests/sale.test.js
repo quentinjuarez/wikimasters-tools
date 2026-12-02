@@ -129,3 +129,16 @@ test("the sale toggle hides the sell buttons, brings the stats footer back and i
   assert.strictEqual(reloaded.w.document.body.classList.contains("wmt-hide-sell"), true);
   assert.strictEqual(reloaded.w.document.querySelector(".wmt-strip input[type=checkbox]").checked, false);
 });
+
+test("sale settings can be read and updated from outside the strip, with the same normalization", async () => {
+  const page = createPage([], { html: COLLECTION, pathname: "/collection" });
+  await sleep(50);
+  const { sale } = page.w.WMT;
+  assert.deepStrictEqual({ ...sale.get() }, { amount: 10, duration: 10, visible: true });
+  sale.update({ amount: 25, visible: false });
+  assert.deepStrictEqual({ ...sale.get() }, { amount: 25, duration: 10, visible: false });
+  assert.strictEqual((await page.w.WMT.store.get("sale")).amount, 25);
+  assert.ok(page.w.document.body.classList.contains("wmt-hide-sell"));
+  sale.update({ amount: -3, duration: 999 });
+  assert.deepStrictEqual({ ...sale.get() }, { amount: 10, duration: 10, visible: false });
+});

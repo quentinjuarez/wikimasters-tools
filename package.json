@@ -1,6 +1,6 @@
 {
   "name": "wikimasters-tools",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Chrome extension: average card prices, collection value estimate, and sell and bid shortcuts on WikiMasters.",
   "license": "MIT",

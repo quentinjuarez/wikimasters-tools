@@ -212,5 +212,12 @@
     settings = logic.normalizeSale(await wmt.store.get("sale"));
   }
 
-  wmt.sale = { load, decorate, syncPage, createButton, isVisible: () => settings.visible };
+  function update(patch) {
+    settings = logic.normalizeSale({ ...settings, ...patch });
+    wmt.store.set("sale", settings);
+    applyVisibility();
+    refreshButtons();
+  }
+
+  wmt.sale = { load, decorate, syncPage, createButton, isVisible: () => settings.visible, get: () => ({ ...settings }), update };
 })(window);
